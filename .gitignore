@@ -1,0 +1,21 @@
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Local SQLite database & runtime cache files (recreated via scripts/seed_db.py)
+data/malaysia_news.db
+data/malaysia_news.db-shm
+data/malaysia_news.db-wal
+data/geocode_cache.json
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

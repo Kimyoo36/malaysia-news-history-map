@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Admin — Malaysia News History Map</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5b79'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f4f6f4;
+      --surface: #ffffff;
+      --surface-2: #eef2ef;
+      --border: #d5dcd6;
+      --text: #162024;
+      --muted: #526168;
+      --accent: #1d5b79;
+      --accent-hover: #14445c;
+      --ok-bg: #dcfce7;
+      --ok-text: #14532d;
+      --ok-btn: #15803d;
+      --ok-btn-hover: #166534;
+      --warn-bg: #fef3c7;
+      --warn-text: #78350f;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .hdr-actions { display: flex; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-accept { background: var(--ok-btn); color: #fff; }
+    .btn-accept:hover:not(:disabled) { background: var(--ok-btn-hover); }
+    .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn-danger { background: var(--err-bg); color: var(--err-text); border-color: #fca5a5; }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+    main { max-width: 1360px; margin: 0 auto; padding: 20px 24px 48px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 13px 15px;
+    }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin: 5px 0 3px; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .pill-err { background: var(--err-bg); color: var(--err-text); }
+    .cat-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 20px;
+    }
+    section.card h2 {
+      margin: 0 0 4px;
+      font-size: 15.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .section-desc { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      margin-bottom: 12px;
+    }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .toolbar-group label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .toolbar-group select,
+    .toolbar-group input {
+      height: 31px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--surface-2);
+      white-space: nowrap;
+    }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      color: var(--accent);
+    }
+    tbody tr:hover {
+      background: #f9fbf9;
+    }
+    .col-date {
+      white-space: nowrap;
+      font-weight: 700;
+      width: 112px;
+    }
+    .col-date small {
+      display: block;
+      font-weight: 500;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .article-title {
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 3px;
+      color: var(--text);
+    }
+    .article-title a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .article-title a:hover { text-decoration: underline; }
+    .article-summary {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      max-width: 440px;
+    }
+    .assign-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 215px;
+    }
+    .assign-cell select,
+    .assign-cell input {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      width: 100%;
+    }
+    .action-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 110px;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .queue-list { display: flex; flex-direction: column; gap: 10px; }
+    .queue-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--bg);
+    }
+    .queue-item h3 { margin: 4px 0 6px; font-size: 14.5px; }
+    .queue-item p { margin: 0 0 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .queue-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .queue-controls select,
+    .queue-controls input {
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+    }
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 168px 1fr 44px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .bar-track {
+      height: 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: 9px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      display: none;
+    }
+    .status-banner.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Owner Admin — Malaysia News History Map</h1>
+      <p id="rollingWindowText">Auto-rejected unlocated news table (sort by date to accept), coverage stats &amp; live import logs</p>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" class="btn btn-primary" id="runImportBtn">Run Live Import Now</button>
+      <a href="/" class="btn btn-outline">&larr; Back to Interactive Map</a>
+    </div>
+  </header>
+
+  <main>
+    <div id="statusBanner" class="status-banner"></div>
+
+    <!-- Top KPI Cards -->
+    <div class="kpi-grid" id="kpiGrid">
+      <div class="kpi-card"><div class="kpi-label">Loading…</div></div>
+    </div>
+
+    <!-- Date-Sortable Rejected / Unlocated News Table to Accept -->
+    <section class="card">
+      <h2>
+        <span>Rejected / Unlocated News — Sort by Date to Accept</span>
+        <span class="pill pill-err" id="rejectedCountPill">0 rejected</span>
+      </h2>
+      <p class="section-desc">
+        <strong>Malaysia-only policy:</strong> Global and foreign news is automatically blocked and never stored. Only Malaysian articles where no exact district could be detected yet appear here, sorted by date so you can pick a district and click <strong>Accept</strong> to publish them live onto the map, or click <strong>Auto-Find</strong> to re-read the article.
+      </p>
+
+      <div class="table-toolbar">
+        <div class="toolbar-group">
+          <label for="rejSortSelect">Sort by:</label>
+          <select id="rejSortSelect">
+            <option value="date_desc">Published Date (Newest first)</option>
+            <option value="date_asc">Published Date (Oldest first)</option>
+            <option value="created_desc">Imported Date (Newest first)</option>
+            <option value="created_asc">Imported Date (Oldest first)</option>
+          </select>
+
+          <label for="rejSourceSelect">Source:</label>
+          <select id="rejSourceSelect">
+            <option value="all">All</option>
+            <option value="real">Real only</option>
+            <option value="sample">Sample only</option>
+          </select>
+
+          <label for="rejFromDate">From:</label>
+          <input type="date" id="rejFromDate" />
+          <label for="rejToDate">To:</label>
+          <input type="date" id="rejToDate" />
+        </div>
+
+        <div class="toolbar-group">
+          <input type="search" id="rejSearchInput" placeholder="Filter headline, source, category..." style="width:220px" />
+          <button type="button" class="btn btn-outline btn-sm" id="rejResetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="sortable" id="dateColHeader" title="Click to toggle Newest / Oldest date sort">
+                Date <span id="dateSortArrow">&#9660;</span>
+              </th>
+              <th>News Article</th>
+              <th>Category &amp; Source</th>
+              <th>Assign Location (District &amp; Place)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="rejectedTableBody">
+            <tr><td colspan="5">Loading rejected articles…</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <span id="rejPagerInfo">Showing 0 articles</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-outline btn-sm" id="rejPrevBtn" disabled>&larr; Prev</button>
+          <button type="button" class="btn btn-outline btn-sm" id="rejNextBtn" disabled>Next &rarr;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Low-Confidence Classification Review Queue -->
+    <section class="card">
+      <h2>
+        <span>Classifications Needing Review (Low Confidence)</span>
+        <span class="pill pill-warn" id="lowConfCountPill">0 flagged</span>
+      </h2>
+      <p class="section-desc">
+        Auto-classified published articles with confidence below 0.55 are flagged here so you can confirm or adjust their primary category and up to 2 secondary tags in one click.
+      </p>
+      <div class="queue-list" id="lowConfList">Loading classification queue…</div>
+    </section>
+
+    <!-- 1,000+ & 13-Category Coverage Spread Breakdown -->
+    <section class="card">
+      <h2><span>Archive Coverage Breakdown (1,000+ &amp; 13-Category Targets)</span></h2>
+      <p class="section-desc">Counts across all 3 groups, all 13 categories (&ge; 50 each; Groups B+C &ge; 300), all 16 states (&ge; 20 each), food districts (&ge; 40), and the rolling 5-year window.</p>
+      <div class="breakdown-grid">
+        <div>
+          <h3 style="margin:0 0 10px;font-size:13.5px">By Category Group</h3>
+          <div id="groupBreakdown"></div>
+          <h3 style="margin:16px 0 10px;font-size:13.5px">By Category (13 Total · &ge;50 target)</h3>
+          <div id="catBreakdown"></div>
+        </div>
+        <div>
+          <h3 style="margin:0 0 10px;font-size:13.5px">By Year</h3>
+          <div id="yearBreakdown"></div>
+          <h3 style="margin:16px 0 10px;font-size:13.5px">By Location Accuracy</h3>
+          <div id="accBreakdown"></div>
+        </div>
+        <div>
+          <h3 style="margin:0 0 10px;font-size:13.5px">By State &amp; Federal Territory (&ge;20 target)</h3>
+          <div id="stateBreakdown"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Import History (import_log) -->
+    <section class="card">
+      <h2><span>Live Import History (import_log)</span></h2>
+      <p class="section-desc">Automatic scheduler runs every 15 minutes across configured Malaysian news, lifestyle &amp; food RSS feeds plus GDELT. One failing source never stops the others.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Started (UTC)</th>
+              <th>Source</th>
+              <th>Fetched</th>
+              <th>Added</th>
+              <th>Skipped</th>
+              <th>Unlocated / Rej</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="importLogBody">
+            <tr><td colspan="7">Loading import logs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const PAGE_SIZE = 25;
+      let districts = [];
+      let categories = [];
+      let groups = [];
+      let districtOptionsHtml = "";
+
+      const tableState = {
+        sort: "date_desc",
+        sourceType: "all",
+        dateFrom: "",
+        dateTo: "",
+        q: "",
+        offset: 0,
+        total: 0,
+      };
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function showBanner(msg, kind = "ok") {
+        const el = document.getElementById("statusBanner");
+        el.textContent = msg;
+        el.className = `status-banner show pill-${kind}`;
+      }
+
+      function renderBars(targetId, obj, targetMin = 0, colorLookup = null) {
+        const entries = Object.entries(obj || {});
+        const maxVal = Math.max(1, ...entries.map(([, v]) => v));
+        document.getElementById(targetId).innerHTML = entries
+          .map(([k, v]) => {
+            const pct = Math.round((v / maxVal) * 100);
+            const col =
+              targetMin > 0 && v < targetMin
+                ? "#dc2626"
+                : colorLookup && colorLookup[k]
+                ? colorLookup[k]
+                : "#1d5b79";
+            return `
+              <div class="bar-row">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(k)}">${esc(k)}</span>
+                <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+                <strong style="text-align:right">${v}</strong>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      function buildGroupedCategoryOptions(selectedId) {
+        return groups
+          .map((g) => {
+            const opts = categories
+              .filter((c) => c.group_id === g.id)
+              .map(
+                (c) =>
+                  `<option value="${c.id}" ${c.id === selectedId ? "selected" : ""}>${esc(c.name)}</option>`
+              )
+              .join("");
+            return `<optgroup label="${esc(g.name)}">${opts}</optgroup>`;
+          })
+          .join("");
+      }
+
+      async function loadRejectedTable() {
+        const params = new URLSearchParams({
+          sort: tableState.sort,
+          source_type: tableState.sourceType,
+          limit: String(PAGE_SIZE),
+          offset: String(tableState.offset),
+        });
+        if (tableState.q) params.set("q", tableState.q);
+        if (tableState.dateFrom) params.set("date_from", tableState.dateFrom);
+        if (tableState.dateTo) params.set("date_to", tableState.dateTo);
+
+        const res = await fetch(`/api/admin/rejected?${params.toString()}`).then((r) => r.json());
+        tableState.total = res.total || 0;
+        const items = res.items || [];
+
+        document.getElementById("rejectedCountPill").textContent = `${tableState.total} rejected / unlocated`;
+        document.getElementById("dateSortArrow").innerHTML =
+          tableState.sort === "date_asc" || tableState.sort === "created_asc" ? "&#9650;" : "&#9660;";
+
+        const tbody = document.getElementById("rejectedTableBody");
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);padding:18px;text-align:center">No rejected or unlocated articles match the current filter.</td></tr>`;
+        } else {
+          tbody.innerHTML = items
+            .map((item) => {
+              const linkHtml = !item.is_sample && item.article_url
+                ? `<a href="${esc(item.article_url)}" target="_blank" rel="noopener noreferrer">Open &#8599;</a>`
+                : `<span class="pill pill-warn" style="margin-left:5px">Sample</span>`;
+              const importedShort = (item.created_at || "").slice(0, 10);
+              return `
+                <tr data-row-id="${item.id}">
+                  <td class="col-date">
+                    ${esc(item.published_date)}
+                    <small>Added ${esc(importedShort)}</small>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:10px;align-items:flex-start">
+                      ${
+                        item.image_url
+                          ? `<img src="${esc(item.image_url)}" alt="" style="width:68px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0;border:1px solid var(--border)" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" />`
+                          : ""
+                      }
+                      <div>
+                        <div class="article-title">${esc(item.title)}${linkHtml}</div>
+                        <div class="article-summary" title="${esc(item.summary)}">${esc(item.summary)}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="cat-pill" style="background:${esc(item.category_color)}">${esc(item.category_name)}</span>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:4px">${esc(item.source_name)}</div>
+                    <div style="margin-top:4px"><span class="pill pill-err">${item.status === "rejected" ? "Rejected (no location)" : "Needs location"}</span></div>
+                  </td>
+                  <td>
+                    <div class="assign-cell">
+                      <select class="t-dist-select" aria-label="District">${districtOptionsHtml}</select>
+                      <input type="text" class="t-place-input" placeholder="Optional exact place name..." />
+                    </div>
+                  </td>
+                  <td>
+                    <div class="action-cell">
+                      <button type="button" class="btn btn-accept btn-sm" data-accept-id="${item.id}">&#10003; Accept</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-autofind-id="${item.id}" title="Re-read article &amp; geocode">Auto-Find</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            })
+            .join("");
+
+          tbody.querySelectorAll("[data-accept-id]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const id = btn.dataset.acceptId;
+              const tr = btn.closest("tr");
+              const district_id = Number(tr.querySelector(".t-dist-select").value);
+              const place_name = tr.querySelector(".t-place-input").value.trim();
+              btn.disabled = true;
+              btn.textContent = "Accepting…";
+              try {
+                const r = await fetch(`/api/admin/news/${id}/accept`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ district_id, place_name }),
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.error || "Failed to accept");
+                showBanner(`Accepted & published "${data.item.title}" to ${data.item.district_name}, ${data.item.state}!`);
+                await loadAll();
+              } catch (err) {
+                showBanner(err.message, "err");
+                btn.disabled = false;
+                btn.textContent = "✓ Accept";
+              }
+            });
+          });
+
+          tbody.querySelectorAll("[data-autofind-id]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const id = btn.dataset.autofindId;
+              btn.disabled = true;
+              btn.textContent = "Scanning…";
+              try {
+                const r = await fetch(`/api/admin/news/${id}/auto-detect`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ reject_foreign: true }),
+                });
+                const data = await r.json();
+                const d = (data.details && data.details[0]) || {};
+                if (data.published_count > 0) {
+                  showBanner(`Auto-detected "${d.place_name}" (${d.district_name}, ${d.state}) and published to the map!`);
+                  await loadAll();
+                } else {
+                  showBanner(`Still no Malaysian location detected (${d.reason || "pick a district and click Accept if Malaysian"}).`, "warn");
+                  btn.disabled = false;
+                  btn.textContent = "Auto-Find";
+                }
+              } catch (err) {
+                showBanner("Auto-find error: " + err.message, "err");
+                btn.disabled = false;
+                btn.textContent = "Auto-Find";
+              }
+            });
+          });
+        }
+
+        const start = tableState.total ? tableState.offset + 1 : 0;
+        const end = Math.min(tableState.total, tableState.offset + items.length);
+        document.getElementById("rejPagerInfo").textContent =
+          `Showing ${start}–${end} of ${tableState.total} rejected / unlocated articles`;
+        document.getElementById("rejPrevBtn").disabled = tableState.offset <= 0;
+        document.getElementById("rejNextBtn").disabled = !res.has_more;
+      }
+
+      async function loadAll() {
+        const [statusRes, distRes, catRes, lowConfRes] = await Promise.all([
+          fetch("/api/import/status?coverage=1").then((r) => r.json()),
+          fetch("/api/districts").then((r) => r.json()),
+          fetch("/api/categories").then((r) => r.json()),
+          fetch("/api/admin/low-confidence").then((r) => r.json()),
+        ]);
+
+        districts = distRes.districts || [];
+        categories = catRes.categories || [];
+        groups = catRes.groups || [];
+        districtOptionsHtml = districts
+          .map((d) => `<option value="${d.id}">${esc(d.state)} — ${esc(d.name)}</option>`)
+          .join("");
+        const catColorMap = Object.fromEntries(categories.map((c) => [c.name, c.color]));
+
+        const cov = statusRes.coverage || {};
+        const win = cov.rolling_window || {};
+        document.getElementById("rollingWindowText").textContent =
+          `Rolling 5-year window: ${win.min || ""} to ${win.max || ""} · 13 categories · Auto-import every ${statusRes.interval_minutes || 15} min`;
+
+        const totalOk = (cov.total_published || 0) >= 1000;
+        const statesOk = (cov.states_covered || 0) === 16 && (cov.min_per_state || 0) >= 20;
+        const distOk = (cov.districts_5plus || 0) >= 60;
+        const foodOk = (cov.food_districts_count || 0) >= 40;
+        const bcOk = (cov.group_bc_total || 0) >= 300;
+        const rejTotal = (statusRes.rejected_count || 0) + (statusRes.needs_location_count || 0);
+
+        document.getElementById("kpiGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Published News</div>
+            <div class="kpi-value">${(cov.total_published || 0).toLocaleString()}</div>
+            <div class="kpi-sub"><span class="pill ${totalOk ? "pill-ok" : "pill-warn"}">${totalOk ? "Meets 1,000+ target" : "Below 1,000"}</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Real vs Sample</div>
+            <div class="kpi-value">${(cov.real_count || 0).toLocaleString()} <span style="font-size:14px;color:var(--muted)">real</span></div>
+            <div class="kpi-sub">${(cov.sample_count || 0).toLocaleString()} labeled sample</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">States Covered</div>
+            <div class="kpi-value">${cov.states_covered || 0} / 16</div>
+            <div class="kpi-sub"><span class="pill ${statesOk ? "pill-ok" : "pill-warn"}">Min ${cov.min_per_state || 0}/state (&ge;20)</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Districts (&ge;5)</div>
+            <div class="kpi-value">${cov.districts_5plus || 0}</div>
+            <div class="kpi-sub"><span class="pill ${distOk ? "pill-ok" : "pill-warn"}">Target &ge; 60</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Food Districts</div>
+            <div class="kpi-value">${cov.food_districts_count || 0}</div>
+            <div class="kpi-sub"><span class="pill ${foodOk ? "pill-ok" : "pill-warn"}">Target &ge; 40</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Groups B + C</div>
+            <div class="kpi-value">${cov.group_bc_total || 0}</div>
+            <div class="kpi-sub"><span class="pill ${bcOk ? "pill-ok" : "pill-warn"}">Target &ge; 300</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Rejected / Low Conf</div>
+            <div class="kpi-value">${rejTotal} / ${statusRes.low_confidence_count || 0}</div>
+            <div class="kpi-sub">Auto-rejected unlocated / review</div>
+          </div>
+        `;
+
+        renderBars("groupBreakdown", cov.by_group, 0);
+        renderBars("catBreakdown", cov.by_category, 50, catColorMap);
+        renderBars("stateBreakdown", cov.by_state, 20);
+        renderBars("yearBreakdown", cov.by_year, 0);
+        renderBars("accBreakdown", cov.by_accuracy, 0);
+
+        await loadRejectedTable();
+
+        // Low-Confidence Classification Review Queue
+        const lcItems = lowConfRes.items || [];
+        document.getElementById("lowConfCountPill").textContent = `${lcItems.length} flagged`;
+        const lcEl = document.getElementById("lowConfList");
+        if (!lcItems.length) {
+          lcEl.innerHTML = `<div style="font-size:13px;color:var(--muted)">No low-confidence classifications waiting for review.</div>`;
+        } else {
+          lcEl.innerHTML = lcItems
+            .map((item) => {
+              const tag1 = item.tags && item.tags[0] ? item.tags[0].id : "";
+              const tag2 = item.tags && item.tags[1] ? item.tags[1].id : "";
+              return `
+                <div class="queue-item" data-lcid="${item.id}">
+                  <div style="font-size:11.5px;color:var(--muted)">
+                    <span class="pill pill-warn">Confidence: ${Math.round((item.classification_confidence || 0) * 100)}%</span>
+                    · ${esc(item.district_name)}, ${esc(item.state)} · ${esc(item.source_name)}
+                  </div>
+                  <h3>${esc(item.title)}</h3>
+                  <p>${esc(item.summary)}</p>
+                  <div class="queue-controls">
+                    <label style="font-size:11.5px;font-weight:700">Primary:</label>
+                    <select class="lc-primary-select">${buildGroupedCategoryOptions(item.primary_category_id)}</select>
+                    <label style="font-size:11.5px;font-weight:700">Tag 1:</label>
+                    <select class="lc-tag1-select"><option value="">— None —</option>${buildGroupedCategoryOptions(tag1)}</select>
+                    <label style="font-size:11.5px;font-weight:700">Tag 2:</label>
+                    <select class="lc-tag2-select"><option value="">— None —</option>${buildGroupedCategoryOptions(tag2)}</select>
+                    <button type="button" class="btn btn-primary btn-sm" data-classify-id="${item.id}">Approve Classification</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("");
+
+          lcEl.querySelectorAll("[data-classify-id]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const id = btn.dataset.classifyId;
+              const box = btn.closest(".queue-item");
+              const primary_category_id = Number(box.querySelector(".lc-primary-select").value);
+              const t1 = box.querySelector(".lc-tag1-select").value;
+              const t2 = box.querySelector(".lc-tag2-select").value;
+              const secondary_tag_ids = [t1, t2].filter(Boolean).map(Number);
+              btn.disabled = true;
+              btn.textContent = "Saving…";
+              try {
+                const res = await fetch(`/api/admin/news/${id}/classify`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ primary_category_id, secondary_tag_ids }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Failed");
+                showBanner(`Approved classification for "${data.item.title}" (${data.item.category_name}).`);
+                loadAll();
+              } catch (err) {
+                showBanner(err.message, "err");
+                btn.disabled = false;
+                btn.textContent = "Approve Classification";
+              }
+            });
+          });
+        }
+
+        // Live Import History
+        const logs = statusRes.recent_logs || [];
+        document.getElementById("importLogBody").innerHTML = logs.length
+          ? logs
+              .map((l) => `
+                <tr>
+                  <td>${esc((l.started_at || "").slice(0, 19).replace("T", " "))}</td>
+                  <td><strong>${esc(l.source)}</strong></td>
+                  <td>${l.fetched_count}</td>
+                  <td><strong>${l.added_count}</strong></td>
+                  <td>${l.skipped_count}</td>
+                  <td>${l.needs_location_count}</td>
+                  <td>${
+                    l.error_message
+                      ? `<span class="pill pill-err" title="${esc(l.error_message)}">Error: ${esc(l.error_message.slice(0, 55))}</span>`
+                      : `<span class="pill pill-ok">OK</span>`
+                  }</td>
+                </tr>
+              `)
+              .join("")
+          : `<tr><td colspan="7">No imports logged yet.</td></tr>`;
+      }
+
+      // Bind Rejected Table Sort, Filter & Pagination Controls
+      document.getElementById("rejSortSelect").addEventListener("change", (e) => {
+        tableState.sort = e.target.value;
+        tableState.offset = 0;
+        loadRejectedTable();
+      });
+
+      document.getElementById("dateColHeader").addEventListener("click", () => {
+        tableState.sort = tableState.sort === "date_desc" ? "date_asc" : "date_desc";
+        document.getElementById("rejSortSelect").value = tableState.sort;
+        tableState.offset = 0;
+        loadRejectedTable();
+      });
+
+      document.getElementById("rejSourceSelect").addEventListener("change", (e) => {
+        tableState.sourceType = e.target.value;
+        tableState.offset = 0;
+        loadRejectedTable();
+      });
+
+      document.getElementById("rejFromDate").addEventListener("change", (e) => {
+        tableState.dateFrom = e.target.value;
+        tableState.offset = 0;
+        loadRejectedTable();
+      });
+
+      document.getElementById("rejToDate").addEventListener("change", (e) => {
+        tableState.dateTo = e.target.value;
+        tableState.offset = 0;
+        loadRejectedTable();
+      });
+
+      let searchTimer = null;
+      document.getElementById("rejSearchInput").addEventListener("input", (e) => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+          tableState.q = e.target.value.trim();
+          tableState.offset = 0;
+          loadRejectedTable();
+        }, 180);
+      });
+
+      document.getElementById("rejResetBtn").addEventListener("click", () => {
+        tableState.sort = "date_desc";
+        tableState.sourceType = "all";
+        tableState.dateFrom = "";
+        tableState.dateTo = "";
+        tableState.q = "";
+        tableState.offset = 0;
+        document.getElementById("rejSortSelect").value = "date_desc";
+        document.getElementById("rejSourceSelect").value = "all";
+        document.getElementById("rejFromDate").value = "";
+        document.getElementById("rejToDate").value = "";
+        document.getElementById("rejSearchInput").value = "";
+        loadRejectedTable();
+      });
+
+      document.getElementById("rejPrevBtn").addEventListener("click", () => {
+        tableState.offset = Math.max(0, tableState.offset - PAGE_SIZE);
+        loadRejectedTable();
+      });
+
+      document.getElementById("rejNextBtn").addEventListener("click", () => {
+        tableState.offset += PAGE_SIZE;
+        loadRejectedTable();
+      });
+
+      document.getElementById("runImportBtn").addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Importing live feeds…";
+        try {
+          const res = await fetch("/api/import/run", { method: "POST" });
+          const data = await res.json();
+          if (data.skipped_locked) {
+            showBanner(data.message, "warn");
+          } else {
+            showBanner(
+              `Import complete: +${data.total_added} published to map, +${data.total_needs_location} auto-rejected (no location), ${data.total_skipped} skipped/duplicates.`
+            );
+          }
+          await loadAll();
+        } catch (err) {
+          showBanner("Import trigger failed: " + err.message, "err");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Run Live Import Now";
+        }
+      });
+
+      loadAll();
+    })();
+  </script>
+</body>
+</html>

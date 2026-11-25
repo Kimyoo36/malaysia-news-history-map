@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en" data-weather-theme="default" data-weather-fx="on">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Malaysia News History Map — Explore Local History by District</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5b79'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.css" />
+  <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.Default.css" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=7" />
+</head>
+<body>
+  <!-- Subtle ambient weather animation layer (non-interactive, respects reduced motion) -->
+  <div class="weather-ambient" id="weatherAmbient" aria-hidden="true">
+    <div class="ambient-sun-glow"></div>
+    <div class="ambient-stars"></div>
+    <div class="ambient-clouds"></div>
+    <div class="ambient-rain"></div>
+    <div class="ambient-storm-flash"></div>
+  </div>
+
+  <!-- Top Header & Global Filter Toolbar -->
+  <header class="topbar" role="banner">
+    <div class="topbar-row topbar-primary">
+      <div class="brand">
+        <button class="btn-icon mobile-only" id="mobileTrendingToggle" type="button" aria-label="Open Trending now drawer" title="Trending now">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span class="mobile-btn-label">Trending</span>
+        </button>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+        <div class="brand-text">
+          <h1>Malaysia News History Map</h1>
+          <p class="brand-sub" id="brandWindowSub">Discover local history by district · 13 categories · Rolling 5-year archive</p>
+        </div>
+      </div>
+
+      <!-- Global Search Box (All Malaysia) -->
+      <div class="global-search-wrap" role="search" aria-label="Global Malaysia news search">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="search"
+          id="globalSearchInput"
+          class="search-input"
+          placeholder="Search all Malaysia (e.g. flood, nasi lemak, satay, mukbang, startup)..."
+          autocomplete="off"
+        />
+        <button type="button" id="clearGlobalSearchBtn" class="btn-clear-input hidden" aria-label="Clear global search">&times;</button>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="weather-status-pill" id="globalWeatherPill" title="Active weather theme">
+          <span class="weather-pill-icon" id="globalWeatherIcon"></span>
+          <span class="weather-pill-text" id="globalWeatherText">Neutral theme</span>
+        </div>
+
+        <button type="button" id="weatherFxToggle" class="btn btn-subtle" aria-pressed="true" title="Toggle subtle weather animations">
+          <span class="fx-dot"></span>
+          <span id="weatherFxLabel">FX On</span>
+        </button>
+
+        <a href="/admin" class="btn btn-outline" id="adminLinkBtn" title="Owner Admin, Coverage Stats & Review Queues">
+          Admin <span class="admin-queue-badge hidden" id="adminQueueBadge">0</span>
+        </a>
+
+        <button type="button" id="openAddNewsBtn" class="btn btn-accent">
+          + Add News
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Bar: Grouped Categories Popover, Food Only Quick Toggle, Source, Date, Sort, Clear -->
+    <div class="topbar-row topbar-filters" aria-label="News filters">
+      <div class="category-bar-left">
+        <div class="cat-dropdown-wrap">
+          <button type="button" id="categoryDropdownBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-haspopup="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span id="categoryDropdownLabel">Categories (All 13)</span>
+            <span aria-hidden="true">&#9662;</span>
+          </button>
+
+          <!-- Grouped 3-Column Category Multi-Select Popover -->
+          <div class="cat-popover hidden" id="categoryPopover" role="dialog" aria-label="Filter by 13 categories">
+            <div class="cat-popover-head">
+              <div>
+                <strong>Filter by Category (3 Groups · 13 Categories)</strong>
+                <label class="primary-only-toggle">
+                  <input type="checkbox" id="primaryOnlyCheckbox" />
+                  <span>Primary category only</span>
+                </label>
+              </div>
+              <div class="cat-popover-actions">
+                <button type="button" class="link-btn" id="clearCategoriesInPopBtn">Reset categories</button>
+                <button type="button" class="btn btn-accent btn-sm" id="closeCategoryPopBtn">Done</button>
+              </div>
+            </div>
+            <div class="cat-groups-grid" id="categoryGroupsGrid">
+              <!-- Populated dynamically with Group A, B, C + Select All per group -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Toggle: Food Only -->
+        <button type="button" id="foodOnlyToggleBtn" class="btn btn-food-toggle btn-sm" aria-pressed="false" title="Show Food & Drink, Lifestyle/Culture, Health & Wellness, and food-related Business/Human Interest">
+          <span id="foodToggleIcon" aria-hidden="true"></span>
+          <span>Food only</span>
+        </button>
+
+        <!-- Active Selected Category Pills Preview -->
+        <div class="active-cat-summary" id="activeCatSummary"></div>
+      </div>
+
+      <div class="filter-controls-right">
+        <div class="control-group">
+          <label for="sourceTypeSelect" class="control-label">Source</label>
+          <select id="sourceTypeSelect" class="select-input">
+            <option value="all">All news</option>
+            <option value="real">Real only</option>
+            <option value="sample">Sample only</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="datePresetSelect" class="control-label">Date</label>
+          <select id="datePresetSelect" class="select-input">
+            <option value="all">All 5 years</option>
+            <option value="30d">Last 30 days</option>
+            <option value="1y">Last 1 year</option>
+            <option value="2024_2026">2024 – 2026</option>
+            <option value="2021_2023">2021 – 2023</option>
+            <option value="custom">Custom range…</option>
+          </select>
+        </div>
+
+        <div class="control-group custom-date-group hidden" id="customDateGroup">
+          <input type="date" id="dateFromInput" class="date-input" aria-label="From date" />
+          <span class="date-sep">to</span>
+          <input type="date" id="dateToInput" class="date-input" aria-label="To date" />
+        </div>
+
+        <div class="control-group">
+          <label for="sortSelect" class="control-label">Sort</label>
+          <select id="sortSelect" class="select-input">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="trending">Trending</option>
+          </select>
+        </div>
+
+        <button type="button" id="clearFiltersBtn" class="btn btn-outline btn-sm">
+          Clear filters
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+
+    <!-- LEFT SIDEBAR: TRENDING NOW (always visible desktop, collapsible drawer mobile) -->
+    <aside class="trending-sidebar" id="trendingSidebar" aria-label="Trending now">
+      <div class="sidebar-header">
+        <div class="sidebar-title-row">
+          <div>
+            <h2>Trending now</h2>
+            <p class="sidebar-meta" id="trendingUpdatedText">Live · checks every 30s</p>
+          </div>
+          <button type="button" class="btn-icon mobile-only" id="closeTrendingDrawerBtn" aria-label="Close Trending now">&times;</button>
+        </div>
+
+        <!-- Scope Toggle: All Malaysia vs Selected District -->
+        <div class="segmented-control scope-toggle" role="tablist" aria-label="Trending scope">
+          <button type="button" class="seg-btn active" data-scope="all" role="tab" aria-selected="true">All Malaysia</button>
+          <button type="button" class="seg-btn" data-scope="district" role="tab" aria-selected="false" id="scopeDistrictBtn">Selected district</button>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <!-- Section 1: Most Read -->
+        <section class="trending-section" aria-labelledby="mostReadHeading">
+          <div class="section-head">
+            <h3 id="mostReadHeading">Most read</h3>
+            <div class="window-switch" role="group" aria-label="Time window">
+              <button type="button" class="win-btn active" data-window="24h">24h</button>
+              <button type="button" class="win-btn" data-window="7d">7d</button>
+              <button type="button" class="win-btn" data-window="30d">30d</button>
+            </div>
+          </div>
+          <div class="activity-notice hidden" id="mostReadFallbackNote">
+            Not enough activity yet — showing newest articles.
+          </div>
+          <ol class="trending-list" id="mostReadList">
+            <li class="skeleton-row">Loading trending articles…</li>
+          </ol>
+        </section>
+
+        <!-- Section 2: Popular Searches -->
+        <section class="trending-section" aria-labelledby="popularSearchesHeading">
+          <div class="section-head">
+            <h3 id="popularSearchesHeading">Popular searches</h3>
+            <span class="section-hint">Top hint words</span>
+          </div>
+          <div class="popular-searches-list" id="popularSearchesList">
+            <div class="skeleton-row">Loading searches…</div>
+          </div>
+        </section>
+
+        <!-- Section 3: Rising -->
+        <section class="trending-section" aria-labelledby="risingHeading">
+          <div class="section-head">
+            <h3 id="risingHeading">Rising</h3>
+            <span class="section-hint">Fastest growth</span>
+          </div>
+          <ul class="rising-list" id="risingList">
+            <li class="skeleton-row">Computing rising trends…</li>
+          </ul>
+        </section>
+
+        <!-- Section 4: Latest Updates (last 24 hours) -->
+        <section class="trending-section" aria-labelledby="latestUpdatesHeading">
+          <div class="section-head">
+            <h3 id="latestUpdatesHeading">Latest updates</h3>
+            <span class="section-hint">Added in last 24h</span>
+          </div>
+          <ul class="latest-list" id="latestUpdatesList">
+            <li class="skeleton-row">Checking latest updates…</li>
+          </ul>
+        </section>
+      </div>
+    </aside>
+
+    <!-- CENTER: INTERACTIVE MAP OF MALAYSIA -->
+    <main class="map-stage" aria-label="Interactive district map of Malaysia">
+      <div id="malaysiaMap" class="map-canvas"></div>
+
+      <!-- Floating Map Controls (2-Map Switcher + 3-Mode Map Colors + Region Jumps) -->
+      <div class="map-top-controls">
+        <div class="map-control-card map-level-card" role="group" aria-label="Map boundary level">
+          <span class="map-ctrl-label">Map</span>
+          <div class="segmented-control compact">
+            <button type="button" class="seg-btn active" data-map-level="district" id="mapLevelDistrictBtn" title="Explore 160 districts (e.g. Ulu Selangor, Melaka Tengah / Ayer Keroh)">Districts (Daerah)</button>
+            <button type="button" class="seg-btn" data-map-level="state" id="mapLevelStateBtn" title="Explore 16 states &amp; territories (e.g. Kedah, Terengganu)">States (Negeri)</button>
+          </div>
+        </div>
+
+        <div class="map-control-card" role="group" aria-label="Map colors mode">
+          <span class="map-ctrl-label">Colors</span>
+          <div class="segmented-control compact">
+            <button type="button" class="seg-btn active" data-map-mode="volume" id="mapModeVolumeBtn">News volume</button>
+            <button type="button" class="seg-btn" data-map-mode="weather" id="mapModeWeatherBtn">Weather</button>
+            <button type="button" class="seg-btn" data-map-mode="category" id="mapModeCategoryBtn">Top category</button>
+          </div>
+        </div>
+
+        <div class="map-control-card region-jumps" role="group" aria-label="Jump to region">
+          <button type="button" class="chip-btn" data-region="all">All Malaysia</button>
+          <button type="button" class="chip-btn" data-region="peninsular">Peninsular</button>
+          <button type="button" class="chip-btn" data-region="sabah">Sabah</button>
+          <button type="button" class="chip-btn" data-region="sarawak">Sarawak</button>
+        </div>
+      </div>
+
+      <!-- Expandable 13-Category Color & Icon Legend Drawer -->
+      <div class="category-legend-panel hidden" id="categoryLegendPanel" role="region" aria-label="13 Categories Color and Icon Legend">
+        <div class="cat-legend-head">
+          <strong>13 Categories · Fixed Colors &amp; Pin Icons</strong>
+          <button type="button" class="btn-clear-input" style="position:static" id="closeLegendPanelBtn" aria-label="Close legend">&times;</button>
+        </div>
+        <div class="cat-legend-grid" id="categoryLegendGrid"></div>
+      </div>
+
+      <!-- Map Summary Pill, Last Updated Indicator, Legend Toggle & Dynamic Map Legend -->
+      <div class="map-bottom-bar">
+        <div class="map-left-pills">
+          <div class="map-stats-pill" id="mapStatsPill">
+            Loading districts…
+          </div>
+          <div class="map-updated-pill" id="mapLastUpdatedPill" title="Last successful automatic news import">
+            <span class="live-dot" id="liveStatusDot"></span>
+            <span id="mapLastUpdatedText">Checking updates…</span>
+          </div>
+          <button type="button" class="map-legend-toggle-btn" id="toggleCategoryLegendBtn" aria-expanded="false">
+            Category legend (13)
+          </button>
+        </div>
+
+        <div class="map-legend" id="mapLegend" aria-label="Map color legend"></div>
+      </div>
+    </main>
+
+    <!-- RIGHT PANEL (Desktop) / BOTTOM SHEET (Mobile): SELECTED DISTRICT DETAILS -->
+    <aside class="district-panel closed" id="districtPanel" aria-label="Selected district news panel">
+      <div class="sheet-drag-handle mobile-only" id="sheetHandle" role="button" tabindex="0" aria-label="Expand or collapse district panel">
+        <span></span>
+      </div>
+
+      <div class="district-panel-header" id="districtPanelHeader">
+        <div class="district-header-top">
+          <div>
+            <p class="district-state-label" id="panelStateName">State</p>
+            <h2 class="district-title" id="panelDistrictName">Select a district</h2>
+          </div>
+          <button type="button" class="btn-icon close-panel-btn" id="closeDistrictPanelBtn" aria-label="Close district panel">&times;</button>
+        </div>
+
+        <!-- District Weather Badge -->
+        <div class="district-weather-badge" id="districtWeatherBadge">
+          <span class="weather-badge-icon" id="panelWeatherIcon"></span>
+          <div class="weather-badge-info">
+            <strong id="panelWeatherTemp">--</strong>
+            <span id="panelWeatherCondition">Loading weather…</span>
+          </div>
+        </div>
+
+        <!-- District-only Search Box (Hint Words) -->
+        <div class="district-search-box" role="search" aria-label="Search within selected district">
+          <div class="district-search-input-wrap">
+            <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="search"
+              id="districtSearchInput"
+              class="search-input"
+              placeholder="Search hint words (e.g. flood, satay, mukbang, startup)..."
+              autocomplete="off"
+            />
+            <button type="button" id="clearDistrictSearchBtn" class="btn-clear-input hidden" aria-label="Clear district search">&times;</button>
+          </div>
+          <div class="district-search-meta">
+            <span id="districtResultCount">0 results</span>
+            <button type="button" id="districtClearSearchTextBtn" class="link-btn hidden">Clear search</button>
+          </div>
+        </div>
+
+        <!-- District Category Breakdown Bar (e.g. "40% Food & Drink, 20% Crime...") -->
+        <div class="district-cat-breakdown hidden" id="districtCategoryBreakdown" aria-label="District category breakdown">
+          <div class="breakdown-bar" id="districtBreakdownBar"></div>
+          <div class="breakdown-labels" id="districtBreakdownLabels"></div>
+        </div>
+      </div>
+
+      <div class="district-panel-scroll" id="districtPanelScroll">
+        <!-- State-mode District Breakdown & Drill-down Chips -->
+        <section class="state-districts-box hidden" id="stateDistrictsBox" aria-label="Districts in this state">
+          <div class="state-districts-head">
+            <h3>Districts in <span id="stateDistrictsTitle">state</span></h3>
+            <button type="button" class="link-btn" id="switchToDistrictsInStateBtn">Explore districts on map &rarr;</button>
+          </div>
+          <div id="stateDistrictChips" class="state-district-chips"></div>
+        </section>
+
+        <!-- District / State Trending Section -->
+        <section class="district-trending-box" id="districtTrendingBox" aria-label="Trending in this area">
+          <div class="district-trending-head">
+            <h3>Trending in <span id="districtTrendingName">district</span></h3>
+            <span class="tiny-pill" id="districtTrendingStatus">Last 7d</span>
+          </div>
+          <div id="districtTrendingContent" class="district-trending-content"></div>
+        </section>
+
+        <!-- District News Cards List (paginated + load more on scroll) -->
+        <section class="district-news-section" aria-label="District news articles">
+          <div id="districtNewsList" class="news-cards-list"></div>
+          <div id="districtLoadMoreWrap" class="load-more-wrap hidden">
+            <button type="button" class="btn btn-outline btn-sm" id="loadMoreDistrictBtn">Load more articles</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Add News Modal (validates & inserts into DB via POST /api/news) -->
+  <div class="modal-overlay hidden" id="addNewsModal" role="dialog" aria-modal="true" aria-labelledby="addNewsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="addNewsTitle">Add Verified News Article</h2>
+        <button type="button" class="btn-icon" id="closeAddNewsModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="addNewsForm" class="modal-form">
+        <p class="form-help" id="addNewsWindowHelp">Every real article requires a valid URL and a publication date within the rolling 5-year archive window.</p>
+        <div class="form-alert hidden" id="addNewsAlert"></div>
+
+        <label class="form-field">
+          <span>Title *</span>
+          <input type="text" name="title" required maxlength="300" placeholder="Headline of the local news article" />
+        </label>
+
+        <label class="form-field">
+          <span>Short summary (2–3 sentences) *</span>
+          <textarea name="summary" required rows="3" minlength="20" placeholder="Write a concise 2–3 sentence summary from the article..."></textarea>
+        </label>
+
+        <div class="form-grid-2">
+          <label class="form-field">
+            <span>Published date *</span>
+            <input type="date" name="published_date" id="addNewsDate" required />
+          </label>
+
+          <label class="form-field">
+            <span>Primary category *</span>
+            <select name="primary_category_id" id="addNewsCategorySelect" required></select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="form-field">
+            <span>Secondary tag 1 (optional)</span>
+            <select name="secondary_tag_1" id="addNewsTag1Select"></select>
+          </label>
+
+          <label class="form-field">
+            <span>Secondary tag 2 (optional)</span>
+            <select name="secondary_tag_2" id="addNewsTag2Select"></select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="form-field">
+            <span>District (leave empty to send to review queue)</span>
+            <select name="district_id" id="addNewsDistrictSelect"></select>
+          </label>
+
+          <label class="form-field">
+            <span>Exact place / eatery / market name</span>
+            <input type="text" name="place_name" placeholder="e.g. Pasar Besar Seremban" />
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="form-field">
+            <span>Latitude</span>
+            <input type="number" name="latitude" id="addNewsLat" step="0.0001" placeholder="e.g. 2.7297" />
+          </label>
+
+          <label class="form-field">
+            <span>Longitude</span>
+            <input type="number" name="longitude" id="addNewsLon" step="0.0001" placeholder="e.g. 101.9381" />
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="form-field">
+            <span>Source name *</span>
+            <input type="text" name="source_name" required placeholder="e.g. The Star, Malay Mail" />
+          </label>
+
+          <label class="form-field">
+            <span>Original article URL *</span>
+            <input type="url" name="article_url" required placeholder="https://..." />
+          </label>
+        </div>
+
+        <label class="form-field">
+          <span>Article image URL (optional)</span>
+          <input type="url" name="image_url" placeholder="https://... (news photo URL)" />
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelAddNewsBtn">Cancel</button>
+          <button type="submit" class="btn btn-accent" id="submitAddNewsBtn">Save to Database</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Interactive Toast Notification -->
+  <div class="toast hidden" id="toastEl" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button type="button" class="toast-action-btn hidden" id="toastActionBtn">Show me</button>
+    <button type="button" class="toast-close-btn" id="toastCloseBtn" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/vendor/markercluster/leaflet.markercluster.js"></script>
+  <script src="/static/js/app.js?v=7"></script>
+</body>
+</html>
