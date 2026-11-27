@@ -100,24 +100,24 @@ CATEGORY_TEMPLATES: Dict[str, List[Tuple[str, str, List[str], List[str]]]] = {
             ["Health & Wellness", "Lifestyle / Culture"],
         ),
     ],
-    "Crime": [
+    "Transport & Infrastructure": [
         (
-            "Police dismantle online investment scam hub operating near {place} in {district}",
-            "Commercial crime officers raided a rented commercial suite at {place}, detaining suspects linked to fraudulent trading messages. Seized laptops showed victims were targeted across {state} via messaging apps. Authorities reminded residents to verify accounts via official portals.",
-            ["Commercial Square", "Town Business Park", "Sentral Shophouses"],
-            [],
+            "Upgraded commuter rail feeder buses and covered walkways open at {place} in {district}",
+            "Transport planners launched electric feeder buses and shaded pedestrian links connecting residential areas in {district} directly to {place}. Daily commuters across {state} reported shorter peak-hour transfers and real-time arrival displays at key stops. Cycling lockers were also installed outside the main terminal.",
+            ["Central Transit Hub", "Commuter Rail Station", "Intermodal Bus Terminal"],
+            ["Environment"],
         ),
         (
-            "Enforcement teams intercept subsidised fuel smuggling depot in {district}",
-            "Joint patrols uncovered modified storage tanks concealed inside an unlicensed warehouse near {place}. Investigators seized thousands of litres of subsidised diesel intended for illegal resale outside {state}. Patrols along rural transport corridors were increased.",
-            ["Industrial Warehouse Zone", "Sungai Jetty Access", "Highway Rest Corridor"],
+            "Bridge widening and smart traffic signalling ease peak congestion near {place}",
+            "Highway engineers completed a new multi-lane river crossing and adaptive traffic lights along the {place} corridor serving {district}. Logistics operators across {state} noted smoother morning freight movement and safer motorcycle lanes. Solar streetlamps now illuminate the entire stretch.",
+            ["Expressway Interchange", "River Bridge Crossing", "Ring Road Corridor"],
             ["Business"],
         ),
         (
-            "Customs and wildlife rangers foil illegal exotic trade checkpoint in {district}",
-            "Inspectors at {place} discovered protected reptiles and birds hidden inside mislabelled crates aboard a delivery van. Wildlife veterinarians assessed the rescued animals before transfer to a rehabilitation sanctuary in {state}. Charges were filed under conservation laws.",
-            ["Expressway Toll Plaza", "Cargo Inspection Bay", "River Port Checkpoint"],
-            ["Environment"],
+            "Rural water-pipeline and high-speed fibre infrastructure rollout reaches {district} villages",
+            "Utility teams commissioned upgraded treated-water booster stations and fibre-optic distribution nodes centred at {place} in {district}. Smallholders and rural schools across {state} gained steadier water pressure and broadband reliability. Community maintenance dashboards went live alongside the handover.",
+            ["District Utilities Hub", "Regional Infrastructure Depot", "Town Waterworks Station"],
+            ["Education"],
         ),
     ],
     "Entrepreneurship": [
@@ -380,10 +380,10 @@ NEEDS_LOCATION_SAMPLES = [
         "article_url": "sample://malaysia-news/v3/needs-loc-4",
     },
     {
-        "title": "Cybersecurity agency warns public over spoofed parcel delivery text messages",
-        "summary": "Digital safety analysts detected a fresh wave of phishing SMS links impersonating courier firms to harvest banking details. Consumers were advised never to install unknown APK files from messaging chats.",
-        "category": "Crime",
-        "tags": [],
+        "title": "National expressway operator pilots solar rest-stop EV fast chargers",
+        "summary": "Highway infrastructure teams installed high-speed electric vehicle charging bays powered by solar canopies across major intercity rest stops. Commuters welcomed faster turnaround times during holiday travel peaks.",
+        "category": "Transport & Infrastructure",
+        "tags": ["Environment"],
         "source_name": "Sample Archive — Berita Tempatan",
         "article_url": "sample://malaysia-news/v3/needs-loc-5",
     },
@@ -667,7 +667,11 @@ def seed_database(target_total: int = 1170, force_activity: bool = False) -> Non
                     dist = selected_districts_cat[seq % len(selected_districts_cat)]
                     tpl_title, tpl_summary, place_types, sec_tag_names = templates[seq % len(templates)]
                     pub_date = min_d_cat + timedelta(days=rng_cat.randint(0, max(1, total_days_cat)))
-                    created_at = now_cat - timedelta(days=rng_cat.randint(1, 45))
+                    if seq < 8:
+                        pub_date = max_d_cat - timedelta(days=rng_cat.randint(0, 1))
+                        created_at = now_cat - timedelta(minutes=rng_cat.randint(10, 600))
+                    else:
+                        created_at = now_cat - timedelta(days=rng_cat.randint(1, 45))
                     place_label = place_types[rng_cat.randrange(len(place_types))]
                     place_name = f"{place_label}, {dist.name}"
                     lat = round(dist.latitude + rng_cat.uniform(-0.02, 0.02), 5)

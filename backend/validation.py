@@ -197,12 +197,19 @@ def validate_and_build_news(
 
     is_sample = bool(data.get("is_sample", False))
     if not is_sample:
-        from backend.location_matcher import check_malaysia_relevance, is_political_news
+        from backend.location_matcher import check_malaysia_relevance, is_crime_news, is_political_news
 
         is_pol, pol_reason = is_political_news(title, summary)
         if is_pol:
             raise ValidationError(
                 f"Politics excluded: political articles are not included on this map ({pol_reason}).",
+                status_code=400,
+            )
+
+        is_cr, cr_reason = is_crime_news(title, summary)
+        if is_cr:
+            raise ValidationError(
+                f"Crime excluded: crime articles are not included on this map ({cr_reason}).",
                 status_code=400,
             )
 

@@ -157,11 +157,11 @@ CATEGORIES = [
         "description": "Local athletics, football, badminton, marathons, and district sports.",
     },
     {
-        "name": "Crime",
+        "name": "Transport & Infrastructure",
         "group": "General news",
-        "color": "#B91C1C",
-        "icon": "shield",
-        "description": "Policing, enforcement busts, scams, courts, and public safety.",
+        "color": "#4338CA",
+        "icon": "train",
+        "description": "Highways, rail (LRT/MRT/ETS/RTS/ECRL), airports, ports, bridges, roads, and public infrastructure upgrades.",
     },
     {
         "name": "Entrepreneurship",

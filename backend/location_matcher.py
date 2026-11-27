@@ -245,23 +245,26 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("bola sepak", 2.4), ("sukan", 2.0), ("atlet", 2.0), ("kejohanan", 2.0),
         ("jurulatih", 1.8), ("pingat", 1.8), ("liga super", 2.4), ("perlawanan", 1.8),
     ],
-    "Crime": [
-        ("police", 1.8), ("arrest", 2.0), ("arrested", 2.2), ("scam", 2.2),
-        ("fraud", 2.0), ("smuggl", 2.2), ("robbery", 2.4), ("murder", 2.5),
-        ("drug", 1.8), ("narcotics", 2.2), ("syndicate", 2.2), ("raid", 1.7),
-        ("customs", 1.5), ("seized", 1.7), ("traffick", 2.2), ("theft", 2.2),
-        ("charged", 1.8), ("detained", 2.0), ("macc", 2.2), ("bribery", 2.2),
-        ("corruption", 2.0), ("crime", 1.8), ("remanded", 2.2), ("suspect", 1.8),
-        ("jail", 1.8), ("prison", 1.8), ("court", 1.4), ("magistrate", 2.0),
-        ("sessions court", 2.2), ("high court", 1.8), ("probe", 1.5), ("penal code", 2.4),
-        ("assault", 2.2), ("accident", 1.5), ("fatal", 1.6), ("crash", 1.4),
+    "Transport & Infrastructure": [
+        ("lrt", 2.6), ("mrt", 2.6), ("ktm", 2.4), ("ktmb", 2.6), ("ets", 2.2),
+        ("rts link", 3.0), ("ecrl", 3.0), ("pan borneo", 3.0), ("highway", 2.4),
+        ("expressway", 2.4), ("toll", 2.0), ("bridge", 2.2), ("flyover", 2.4),
+        ("interchange", 2.2), ("road upgrade", 2.4), ("road", 1.5), ("traffic", 1.8),
+        ("airport", 2.4), ("klia", 2.6), ("airline", 2.2), ("flight", 2.0),
+        ("malaysia airlines", 2.6), ("airasia", 2.4), ("port", 1.8), ("ferry", 2.4),
+        ("jetty", 2.2), ("bus", 1.8), ("rapidkl", 2.6), ("rapid penang", 2.6),
+        ("prasarana", 2.6), ("train", 2.2), ("rail", 2.4), ("railway", 2.4),
+        ("infrastructure", 2.6), ("public transport", 2.8), ("transit", 2.2),
+        ("commuter", 2.2), ("station", 1.6), ("water pipe", 2.4), ("power grid", 2.4),
+        ("broadband", 2.2), ("5g", 2.0), ("drainage", 2.0), ("dam", 1.8),
+        ("plus highway", 2.8), ("wce", 2.4), ("suke", 2.4), ("dash", 2.0),
         # Bahasa Melayu
-        ("polis", 2.0), ("ditahan", 2.2), ("tangkap", 2.0), ("tangkapan", 2.0),
-        ("mahkamah", 2.0), ("didakwa", 2.2), ("rasuah", 2.4), ("sprm", 2.4),
-        ("jenayah", 2.4), ("penipuan", 2.2), ("dadah", 2.4), ("rompak", 2.4),
-        ("bunuh", 2.5), ("curi", 2.0), ("reman", 2.2), ("suspek", 2.0),
-        ("penjara", 2.0), ("denda", 1.6), ("kemalangan", 1.8), ("pdrm", 2.2),
-        ("seludup", 2.2), ("rampas", 1.8),
+        ("pengangkutan", 2.6), ("pengangkutan awam", 3.0), ("infrastruktur", 2.8),
+        ("lebuhraya", 2.6), ("lebuh raya", 2.6), ("jambatan", 2.4), ("jalan raya", 2.2),
+        ("tol", 2.0), ("lapangan terbang", 2.6), ("pelabuhan", 2.4), ("feri", 2.4),
+        ("jeti", 2.2), ("bas", 1.8), ("kereta api", 2.6), ("tren", 2.4), ("stesen", 1.8),
+        ("kesesakan", 2.0), ("trafik", 2.0), ("penerbangan", 2.4), ("pembinaan", 2.0),
+        ("paip air", 2.4), ("saliran", 2.2), ("empangan", 2.2), ("projek", 1.4),
     ],
     "Entrepreneurship": [
         ("startup", 2.6), ("startups", 2.6), ("founder", 2.2), ("founders", 2.2),
@@ -646,7 +649,7 @@ class LocationMatcher:
           3. If still unlocated and a real URL exists, fetch & read the full article
              webpage body, re-verify strict Malaysia-only relevance, and repeat stages 1 & 2.
         """
-        # Stage 0a: STRICT No-Politics gate BEFORE any location matching!
+        # Stage 0a: STRICT No-Politics & No-Crime gate BEFORE any location matching!
         is_pol, pol_reason = is_political_news(title, summary)
         if is_pol:
             return {
@@ -657,6 +660,17 @@ class LocationMatcher:
                 "foreign_reason": pol_reason or "Politics news excluded",
                 "extracted_summary": None,
                 "method": "politics_filtered",
+            }
+        is_cr, cr_reason = is_crime_news(title, summary)
+        if is_cr:
+            return {
+                "location": None,
+                "is_foreign": True,
+                "is_crime": True,
+                "is_malaysia": False,
+                "foreign_reason": cr_reason or "Crime news excluded",
+                "extracted_summary": None,
+                "method": "crime_filtered",
             }
 
         # Stage 0b: STRICT Malaysia-only gate BEFORE any location matching!
@@ -726,6 +740,17 @@ class LocationMatcher:
                         "foreign_reason": pol_reason_body or "Politics news excluded",
                         "extracted_summary": None,
                         "method": "politics_filtered_body",
+                    }
+                is_cr_body, cr_reason_body = is_crime_news(title, summary, body=body_text)
+                if is_cr_body:
+                    return {
+                        "location": None,
+                        "is_foreign": True,
+                        "is_crime": True,
+                        "is_malaysia": False,
+                        "foreign_reason": cr_reason_body or "Crime news excluded",
+                        "extracted_summary": None,
+                        "method": "crime_filtered_body",
                     }
                 is_my_body, reason_body = check_malaysia_relevance(
                     title,
@@ -1138,6 +1163,61 @@ def is_political_news(title: str, summary: str, *, body: str = "") -> Tuple[bool
             hits.append(kw)
             if score >= 4.2:
                 return True, f"Political news excluded ({', '.join(hits[:2])})"
+    return False, None
+
+
+# Strict Bilingual (EN + Bahasa Melayu) Crime Exclusion Filter
+_CRIME_HEADLINE_RE = re.compile(
+    r"\b("
+    r"crime|crimes|criminal|murder|murdered|homicide|manslaughter|stabbed|stabbing|shot dead|shooting|"
+    r"robbery|robbed|robber|burglary|theft|stolen|steal|snatch theft|pickpocket|extortion|"
+    r"arrested|arrest|nabbed|detained|remanded|remand|handcuffed|suspect|suspects|wanted man|"
+    r"scam|scammed|scammer|scammers|fraud|fraudulent|cheating|embezzlement|money laundering|cbt\b|"
+    r"smuggling|smuggled|smuggler|contraband|drug|drugs|narcotics|syabu|methamphetamine|heroin|cannabis|ganja|ketum|trafficking|syndicate|"
+    r"bribery|bribe|corruption|corrupt|graft|macc\b|sprm\b|"
+    r"rape|raped|molest|molested|sexual assault|outrage of modesty|incest|kidnap|kidnapped|abducted|assaulted|beaten|"
+    r"charged|pleads guilty|pleads not guilty|jailed|prison|imprisonment|whipping|caning|sentenced|convicted|magistrate|sessions court|penal code|police raid|busted|dismantle|"
+    # Bahasa Melayu
+    r"jenayah|bunuh|dibunuh|pembunuhan|tikam|ditikam|tembak|ditembak|"
+    r"rompak|rompakan|samun|disamun|curi|kecurian|ragut|pecah rumah|peras ugut|"
+    r"ditahan|tangkap|tangkapan|dicekup|diberkas|reman|direman|suspek|"
+    r"tipu|penipuan|scam|pecah amanah|pengubahan wang haram|"
+    r"seludup|penyeludupan|dadah|syabu|ganja|ketum|sindiket|pemerdagangan|"
+    r"rasuah|rogol|dirogol|cabul|dicabul|culik|diculik|pukul|dipukul|dera|didera|"
+    r"didakwa|mengaku bersalah|mengaku tidak bersalah|penjara|dipenjara|sebatan|hukuman|mahkamah majistret|mahkamah sesyen|serbuan polis|pdrm\b"
+    r")\b",
+    re.I,
+)
+
+_CRIME_BODY_WEIGHTS: List[Tuple[str, float]] = [
+    ("murder", 2.8), ("bunuh", 2.8), ("robbery", 2.6), ("rompak", 2.6), ("samun", 2.6),
+    ("drug", 2.2), ("dadah", 2.6), ("narcotics", 2.6), ("syabu", 2.8), ("syndicate", 2.4), ("sindiket", 2.4),
+    ("scam", 2.4), ("fraud", 2.2), ("penipuan", 2.4), ("smuggling", 2.4), ("seludup", 2.4),
+    ("bribery", 2.6), ("corruption", 2.4), ("rasuah", 2.6), ("macc", 2.4), ("sprm", 2.4),
+    ("arrested", 2.0), ("ditahan", 2.0), ("remanded", 2.4), ("reman", 2.4), ("suspect", 2.0), ("suspek", 2.0),
+    ("charged", 2.0), ("didakwa", 2.2), ("jailed", 2.2), ("penjara", 2.2), ("penal code", 2.6),
+    ("magistrate", 2.2), ("sessions court", 2.2), ("mahkamah majistret", 2.2), ("mahkamah sesyen", 2.2),
+    ("theft", 2.2), ("curi", 2.2), ("assault", 2.4), ("rape", 2.8), ("rogol", 2.8), ("cabul", 2.8),
+    ("police", 1.4), ("polis", 1.4), ("pdrm", 1.8), ("crime", 2.2), ("jenayah", 2.4),
+]
+
+
+def is_crime_news(title: str, summary: str, *, body: str = "") -> Tuple[bool, Optional[str]]:
+    """Return (True, reason) if the article is crime/policing news (excluded from this map)."""
+    title_clean = (title or "").strip()
+    m_title = _CRIME_HEADLINE_RE.search(title_clean)
+    if m_title:
+        return True, f"Crime news excluded ({m_title.group(0)})"
+
+    text_low = f"{summary or ''} {(body or '')[:1000]}".lower()
+    score = 0.0
+    hits = []
+    for kw, w in _CRIME_BODY_WEIGHTS:
+        if re.search(rf"\b{re.escape(kw)}\b", text_low):
+            score += w
+            hits.append(kw)
+            if score >= 4.2:
+                return True, f"Crime news excluded ({', '.join(hits[:2])})"
     return False, None
 
 

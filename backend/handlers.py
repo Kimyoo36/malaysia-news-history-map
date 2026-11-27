@@ -1663,7 +1663,8 @@ class TrendingHandler(BaseAPIHandler):
                     .limit(10)
                 ).all()
 
-                if vc_rows:
+                min_activity = 5 if (district_id is None and state_param is None) else 1
+                if len(vc_rows) >= min_activity:
                     has_enough_activity = True
                     for nid, cnt in vc_rows:
                         item = news_lookup[nid]

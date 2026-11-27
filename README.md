@@ -9,11 +9,11 @@ An interactive **Malaysia-only** web map of Malaysia (Peninsular Malaysia, Sabah
 - **Curated Top Places Layer & Tab (`★ Top Places`)**:
   - Dedicated `places` table with **59+ highly rated Malaysian Tourism, Food, and Culture & Heritage destinations** spanning **all 16 states & federal territories**.
   - Toggleable `★ Top Places` star pins directly on the map plus a dedicated **Top Places** tab inside every District & Negeri panel (with star ratings, highlights, best time to visit, zoom-to-pin, and **"Related local news"** filtering).
-- **13 Non-Political Bilingual Categories (EN + Bahasa Melayu) in 3 Groups + Secondary Tags**:
-  - **Group A (General news)**: Sports, Crime, Entrepreneurship, Education, Environment, Other.
+- **13 Bilingual Categories (EN + Bahasa Melayu) in 3 Groups + Secondary Tags**:
+  - **Group A (General news)**: Sports, **Transport & Infrastructure**, Entrepreneurship, Education, Environment, Other.
   - **Group B (Food, lifestyle & tourism)**: Lifestyle / Culture, Food & Drink / Dining, Health & Wellness, **Tourism & Heritage**.
   - **Group C (Entertainment and features)**: Entertainment / Pop Culture, Business, Human Interest / Odd News.
-  - Bilingual English + Bahasa Melayu feeds (*Malay Mail*, *Free Malaysia Today*, *FMT Bahasa*, *Utusan Malaysia*, *Kosmo!*, *The Vibes*, *The Borneo Post*, *Daily Express*, and *GDELT EN + BM*) with strict **Malaysia-only** and **No-Politics** filtering.
+  - Bilingual English + Bahasa Melayu feeds (*Malay Mail*, *Free Malaysia Today*, *FMT Bahasa*, *Utusan Malaysia*, *Kosmo!*, *The Vibes*, *The Borneo Post*, *Daily Express*, and *GDELT EN + BM*) with strict **Malaysia-only**, **No-Politics**, and **No-Crime** filtering.
 - **Researcher Tools**:
   - **5-Year Timeline Trend Chart** inside the side panel (`/api/timeline`) showing yearly volume across 2021–2026.
   - **1-Click CSV & JSON Export** (`/api/export?format=csv|json`) respecting all active filters, search queries, and selected Daerah/Negeri.

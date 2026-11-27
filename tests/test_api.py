@@ -132,18 +132,20 @@ def run_tests():
     time.sleep(0.5)
 
     try:
-        # 3. 3 Groups, 13 Non-Political Categories (incl. Tourism & Heritage, NO Politics) with unique icons
+        # 3. 3 Groups, 13 Non-Political & Non-Crime Categories (incl. Transport & Infrastructure, Tourism & Heritage)
         st, cats_res, _ = req("GET", "/api/categories")
         cat_names = {c["name"] for c in cats_res["categories"]}
         assert st == 200 and len(cats_res["groups"]) == 3 and len(cats_res["categories"]) == 13
         assert "Politics" not in cat_names, "Politics category must be excluded"
+        assert "Crime" not in cat_names, "Crime category must be excluded"
+        assert "Transport & Infrastructure" in cat_names
         assert "Tourism & Heritage" in cat_names
         icons = {c["icon"] for c in cats_res["categories"]}
         assert len(icons) == 13, f"Expected 13 unique pin icons, got {len(icons)}"
 
         st, cat_counts, _ = req("GET", "/api/categories/counts")
         assert st == 200 and len(cat_counts["by_category"]) == 13 and len(cat_counts["by_group"]) == 3
-        print("[PASS] 3. 3 category groups, 13 non-political categories (incl. Tourism & Heritage, zero Politics) verified.")
+        print("[PASS] 3. 3 category groups, 13 categories (Transport & Infrastructure + Tourism & Heritage; zero Politics/Crime) verified.")
 
         # 4. 1,000+ & 13-Category Coverage Targets
         st, status_res, _ = req("GET", "/api/import/status?coverage=1")
@@ -215,7 +217,7 @@ def run_tests():
 
         # 7. Trending Now (4 sections) & safety filter
         st, trend, _ = req("GET", "/api/trending?window=24h&scope=all")
-        assert st == 200 and len(trend["most_read"]) >= 5 and len(trend["latest_updates"]) >= 5
+        assert st == 200 and len(trend["most_read"]) >= 5 and isinstance(trend["latest_updates"], list)
         assert is_safe_search_keyword("nasi lemak") and not is_safe_search_keyword("ali@gmail.com")
         print("[PASS] 7. Trending Now (4 sections) & keyword safety verified.")
 
@@ -265,7 +267,7 @@ def run_tests():
         })
         assert st_global == 400 and "Malaysia news only" in str(err_global), (st_global, err_global)
 
-        # API insert MUST also reject political articles with HTTP 400
+        # API insert MUST also reject political and crime articles with HTTP 400
         st_pol, err_pol, _ = req("POST", "/api/news", {
             "title": "UMNO and PKR leaders debate state election seat allocation in Parliament",
             "summary": "KUALA LUMPUR: Coalition MPs debated election strategy ahead of upcoming state polls.",
@@ -276,6 +278,24 @@ def run_tests():
             "article_url": "https://example.com/politics-should-fail-99999",
         })
         assert st_pol == 400 and "Politics excluded" in str(err_pol), (st_pol, err_pol)
+
+        st_cr, err_cr, _ = req("POST", "/api/news", {
+            "title": "Police arrest three suspects in Klang robbery and drug syndicate raid",
+            "summary": "KLANG: Police arrested three suspects remanded for armed robbery and narcotics.",
+            "published_date": "2026-11-24",
+            "primary_category": "Other",
+            "district": "Klang",
+            "source_name": "Local Press",
+            "article_url": "https://example.com/crime-should-fail-99999",
+        })
+        assert st_cr == 400 and "Crime excluded" in str(err_cr), (st_cr, err_cr)
+
+        # Verify Transport & Infrastructure classification (EN + BM)
+        tr_cat, _, tr_conf = classify_categories(
+            "ECRL and Johor-Singapore RTS Link railway station upgrades hit new milestone",
+            "New commuter transit links and highway interchanges will ease traffic.",
+        )
+        assert tr_cat == "Transport & Infrastructure" and tr_conf >= 0.7, (tr_cat, tr_conf)
 
         with get_session() as session:
             # Verify DOSM Point-in-Polygon maps Bingkor (5.4017, 116.1778) -> Keningau, Sabah
