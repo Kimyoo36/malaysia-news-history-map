@@ -274,22 +274,6 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("usahawan", 2.6), ("keusahawanan", 2.6), ("pmks", 2.4), ("iks", 2.2),
         ("peniaga kecil", 2.2), ("pemula", 2.0), ("geran perniagaan", 2.4),
     ],
-    "Politics": [
-        ("parliament", 2.4), ("minister", 1.8), ("assembly", 1.7), ("dun ", 2.0),
-        ("election", 2.4), ("polls", 2.0), ("policy", 1.4), ("bill", 1.4), ("cabinet", 2.0),
-        ("adun", 2.4), ("council", 1.4), ("budget", 1.6), ("chief minister", 2.2),
-        ("menteri besar", 2.4), ("premier", 1.7), ("legislation", 2.0), ("gazette", 1.6),
-        ("umno", 2.4), ("pakatan", 2.4), ("perikatan", 2.4), ("dap", 2.0), ("pas ", 1.7),
-        ("pkr", 2.2), ("bersatu", 2.2), ("gps ", 2.0), ("grs ", 2.0), ("warisan", 1.8),
-        ("anwar", 1.8), ("zahid", 1.8), ("prime minister", 2.0), ("deputy prime minister", 2.0),
-        ("mp ", 1.6), ("constituency", 2.0), ("coalition", 2.0), ("government", 1.3),
-        ("ministry", 1.5), ("putrajaya", 1.4),
-        # Bahasa Melayu
-        ("parlimen", 2.4), ("menteri", 2.0), ("kerajaan", 1.8), ("pilihan raya", 2.6),
-        ("pru", 2.4), ("prn", 2.4), ("dewan rakyat", 2.5), ("dewan undangan", 2.4),
-        ("belanjawan", 2.0), ("parti", 1.8), ("politik", 2.4), ("kementerian", 1.8),
-        ("perdana menteri", 2.2), ("ketua menteri", 2.4), ("ahli parlimen", 2.4),
-    ],
     "Education": [
         ("university", 2.2), ("universiti", 2.4), ("school", 1.9), ("student", 1.7),
         ("teacher", 1.9), ("campus", 1.9), ("stem", 2.0), ("tvet", 2.4),
@@ -662,7 +646,20 @@ class LocationMatcher:
           3. If still unlocated and a real URL exists, fetch & read the full article
              webpage body, re-verify strict Malaysia-only relevance, and repeat stages 1 & 2.
         """
-        # Stage 0: STRICT Malaysia-only gate BEFORE any location matching!
+        # Stage 0a: STRICT No-Politics gate BEFORE any location matching!
+        is_pol, pol_reason = is_political_news(title, summary)
+        if is_pol:
+            return {
+                "location": None,
+                "is_foreign": True,
+                "is_political": True,
+                "is_malaysia": False,
+                "foreign_reason": pol_reason or "Politics news excluded",
+                "extracted_summary": None,
+                "method": "politics_filtered",
+            }
+
+        # Stage 0b: STRICT Malaysia-only gate BEFORE any location matching!
         is_my, reason = check_malaysia_relevance(
             title,
             summary,
@@ -719,6 +716,17 @@ class LocationMatcher:
         if allow_web_read and article_url and article_url.startswith(("http://", "https://")):
             body_text = fetch_article_lead_text(article_url, timeout=4)
             if body_text:
+                is_pol_body, pol_reason_body = is_political_news(title, summary, body=body_text)
+                if is_pol_body:
+                    return {
+                        "location": None,
+                        "is_foreign": True,
+                        "is_political": True,
+                        "is_malaysia": False,
+                        "foreign_reason": pol_reason_body or "Politics news excluded",
+                        "extracted_summary": None,
+                        "method": "politics_filtered_body",
+                    }
                 is_my_body, reason_body = check_malaysia_relevance(
                     title,
                     summary,
@@ -1082,6 +1090,55 @@ def check_malaysia_relevance(
                 return False, f"Foreign wire story ({region})"
 
     return True, None
+
+
+# Strict Bilingual (EN + Bahasa Melayu) Politics Exclusion Filter
+_POLITICS_HEADLINE_RE = re.compile(
+    r"\b("
+    r"politics|political|politician|politicians|politik|ahli politik|"
+    r"parliament|parliamentary|parlimen|dewan rakyat|dewan negara|dewan undangan|dun\b|adun\b|mp\b|mps\b|ahli parlimen|senator|"
+    r"election|elections|by-election|polls|pilihan raya|pru\d*|prn\d*|prk\d*|constituency|kerusi parlimen|kerusi dun|manifesto|ballot|voters|pengundi|"
+    r"umno|pkr\b|dap\b|pas\b|bersatu|amanah|muda\b|mca\b|mic\b|warisan|gps\b|grs\b|star\b\s+sabah|upko|pbs\b|pbb\b|supp\b|prs\b|pdp\b|"
+    r"pakatan harapan|perikatan nasional|barisan nasional|ph-bn|bn-ph|pn\b|coalition|gabungan parti|pembangkang|opposition|parti politik|party polls|party elections|"
+    r"cabinet|kabinet|minister|menteri|prime minister|perdana menteri|deputy prime minister|timbalan perdana menteri|pm\b|dpm\b|"
+    r"menteri besar|mb\b|chief minister|ketua menteri|cm\b|premier\b|exco\b|speaker\b|motion of confidence|no-confidence|"
+    r"anwar ibrahim|anwar\b|zahid hamidi|zahid\b|muhyiddin|hadi awang|mahathir|najib razak|najib\b|rafizi|anthony loke|hannah yeoh|hajiji|sanusi|abang johari|abang jo|chow kon yeow|amirudin|onn hafiz|bung moktar|shafie apdal|khairy|syed saddiq|azmin|lim guan eng|mat sabu|tok mat|"
+    r"federal government|state government|kerajaan negeri|kerajaan persekutuan|kerajaan madani|madani government|putrajaya told|putrajaya urged|wisma putra"
+    r")\b",
+    re.I,
+)
+
+_POLITICS_BODY_WEIGHTS: List[Tuple[str, float]] = [
+    ("parliament", 2.2), ("parlimen", 2.2), ("dewan rakyat", 2.5), ("dewan negara", 2.5),
+    ("dewan undangan", 2.5), ("adun", 2.4), ("election", 2.4), ("pilihan raya", 2.6),
+    ("by-election", 2.8), ("polls", 2.0), ("pru", 2.4), ("prn", 2.4), ("prk", 2.4),
+    ("umno", 2.6), ("pakatan harapan", 2.6), ("perikatan nasional", 2.6), ("barisan nasional", 2.6),
+    ("pkr", 2.2), ("dap", 2.0), ("bersatu", 2.4), ("warisan", 2.0), ("gps", 2.0), ("grs", 2.0),
+    ("coalition", 2.2), ("opposition", 2.2), ("pembangkang", 2.4), ("politik", 2.4),
+    ("political", 2.2), ("politician", 2.4), ("cabinet", 2.0), ("kabinet", 2.0),
+    ("constituency", 2.2), ("manifesto", 2.4), ("parti", 1.8), ("menteri besar", 2.0),
+    ("chief minister", 1.8), ("ketua menteri", 2.0), ("perdana menteri", 2.0), ("prime minister", 2.0),
+    ("anwar ibrahim", 2.0), ("zahid hamidi", 2.0), ("muhyiddin", 2.2), ("hadi awang", 2.2),
+]
+
+
+def is_political_news(title: str, summary: str, *, body: str = "") -> Tuple[bool, Optional[str]]:
+    """Return (True, reason) if the article is political news (excluded from this map)."""
+    title_clean = (title or "").strip()
+    m_title = _POLITICS_HEADLINE_RE.search(title_clean)
+    if m_title:
+        return True, f"Political news excluded ({m_title.group(0)})"
+
+    text_low = f"{summary or ''} {(body or '')[:1000]}".lower()
+    score = 0.0
+    hits = []
+    for kw, w in _POLITICS_BODY_WEIGHTS:
+        if re.search(rf"\b{re.escape(kw)}\b", text_low):
+            score += w
+            hits.append(kw)
+            if score >= 4.2:
+                return True, f"Political news excluded ({', '.join(hits[:2])})"
+    return False, None
 
 
 def detect_foreign_news(title: str, summary: str) -> Optional[str]:

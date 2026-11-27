@@ -140,26 +140,6 @@ CATEGORY_TEMPLATES: Dict[str, List[Tuple[str, str, List[str], List[str]]]] = {
             ["Environment"],
         ),
     ],
-    "Politics": [
-        (
-            "{district} municipal council adopts participatory budget after town hall at {place}",
-            "Residents, traders, and councillors filled {place} to prioritise RM18 million in drainage, market roof, and walkway upgrades across {district}. Council officials committed to publishing quarterly contractor scorecards online for {state} taxpayers. Community associations welcomed the open vote.",
-            ["Municipal Council Hall", "Dewan Sivik", "District Administrative Complex"],
-            [],
-        ),
-        (
-            "State committee reviews rural road and clean water milestones in {district}",
-            "Assembly representatives and works engineers held a briefing at {place} to inspect upgraded water pipelines serving outlying villages in {district}. Members pressed for open maintenance dashboards across {state}. Upgraded booster pumps are slated to operate next month.",
-            ["District Land Office", "Public Works Depot", "Constituency Service Centre"],
-            ["Environment"],
-        ),
-        (
-            "Public consultation at {place} shapes {district} local development blueprint",
-            "Urban planners presented draft zoning maps protecting green lungs and floodplains across {district} during an exhibition at {place}. Residents proposed wider covered bus stops and safer school crossings. Submissions remain open for 45 days in {state}.",
-            ["Town Convention Hall", "District Library Auditorium", "Civic Plaza"],
-            [],
-        ),
-    ],
     "Education": [
         (
             "{district} public library unveils bilingual coding lab and local history archive",

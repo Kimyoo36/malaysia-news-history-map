@@ -290,15 +290,26 @@ def _query_filtered_news(
     if created_after is not None:
         stmt = stmt.where(News.created_at > created_after)
 
+    food_primary_ids: Set[int] = set()
+    food_ext_ids: Set[int] = set()
+    if food_only:
+        all_cats = session.execute(select(Category)).scalars().all()
+        food_primary_ids = {c.id for c in all_cats if c.name in FOOD_PRIMARY_CATEGORIES}
+        food_ext_ids = {c.id for c in all_cats if c.name in FOOD_EXTENDED_CATEGORIES}
+        food_tag_subq = select(NewsTag.news_id).where(NewsTag.category_id.in_(food_primary_ids))
+        stmt = stmt.where(
+            or_(
+                News.primary_category_id.in_(food_primary_ids | food_ext_ids),
+                News.id.in_(food_tag_subq),
+            )
+        )
+
     q_clean = (q or "").strip()
     fts_ids: Optional[Set[int]] = _fts_candidate_ids(session, q_clean) if q_clean else None
 
     rows = session.execute(stmt).scalars().all()
 
     if food_only:
-        all_cats = session.execute(select(Category)).scalars().all()
-        food_primary_ids = {c.id for c in all_cats if c.name in FOOD_PRIMARY_CATEGORIES}
-        food_ext_ids = {c.id for c in all_cats if c.name in FOOD_EXTENDED_CATEGORIES}
         rows = [r for r in rows if _matches_food_only(r, food_primary_ids, food_ext_ids)]
 
     matched: List[Tuple[News, List[str], float]] = []

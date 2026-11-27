@@ -171,13 +171,6 @@ CATEGORIES = [
         "description": "Startups, small business, founders, incubators, and funding.",
     },
     {
-        "name": "Politics",
-        "group": "General news",
-        "color": "#1D4ED8",
-        "icon": "landmark",
-        "description": "Local councils, state assemblies, parliamentary bills, and public policy.",
-    },
-    {
         "name": "Education",
         "group": "General news",
         "color": "#0E7490",

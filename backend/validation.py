@@ -197,7 +197,14 @@ def validate_and_build_news(
 
     is_sample = bool(data.get("is_sample", False))
     if not is_sample:
-        from backend.location_matcher import check_malaysia_relevance
+        from backend.location_matcher import check_malaysia_relevance, is_political_news
+
+        is_pol, pol_reason = is_political_news(title, summary)
+        if is_pol:
+            raise ValidationError(
+                f"Politics excluded: political articles are not included on this map ({pol_reason}).",
+                status_code=400,
+            )
 
         extra_loc_hint = " ".join(
             str(data.get(k) or "") for k in ("district", "district_name", "state", "place_name", "location")
