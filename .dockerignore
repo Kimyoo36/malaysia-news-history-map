@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.git/
+.venv/
+venv/
+data/malaysia_news.db*
+data/geocode_cache.json
+*.log

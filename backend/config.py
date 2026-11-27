@@ -22,6 +22,10 @@ if DATABASE_URL.startswith("postgres://"):
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
 
+# Admin authentication (override ADMIN_PASSWORD & COOKIE_SECRET in production .env)
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "malaysia2026")
+COOKIE_SECRET = os.environ.get("COOKIE_SECRET", "my-news-map-dev-cookie-secret-change-in-prod-9f4e2a")
+
 MY_TZ = timezone(timedelta(hours=8))
 
 
@@ -96,10 +100,42 @@ LIVE_IMPORT_SOURCES = [
         "url": "https://www.dailyexpress.com.my/rss/news/",
     },
     {
-        "name": "GDELT Malaysia News API",
+        "name": "FMT Bahasa Tempatan (BM RSS)",
+        "type": "rss",
+        "source_name": "FMT Bahasa",
+        "url": "https://www.freemalaysiatoday.com/category/bahasa/tempatan/feed/",
+    },
+    {
+        "name": "Utusan Malaysia (BM RSS)",
+        "type": "rss",
+        "source_name": "Utusan Malaysia",
+        "url": "https://www.utusan.com.my/feed/",
+    },
+    {
+        "name": "Kosmo! (BM RSS)",
+        "type": "rss",
+        "source_name": "Kosmo!",
+        "url": "https://www.kosmo.com.my/feed/",
+    },
+    {
+        "name": "The Vibes (Malaysia RSS)",
+        "type": "rss",
+        "source_name": "The Vibes",
+        "url": "https://www.thevibes.com/rss/news",
+    },
+    {
+        "name": "GDELT Malaysia News API (EN)",
         "type": "gdelt",
         "source_name": "GDELT Malaysia",
         "url": "https://api.gdeltproject.org/api/v2/doc/doc",
+        "gdelt_query": '(Malaysia OR Sabah OR Sarawak OR Selangor OR Johor OR Penang OR Perak OR Kedah OR Kelantan OR Terengganu OR Pahang OR Melaka OR "Kuala Lumpur" OR Putrajaya) sourcecountry:MY sourcelang:english',
+    },
+    {
+        "name": "GDELT Malaysia News API (BM)",
+        "type": "gdelt",
+        "source_name": "GDELT Malaysia BM",
+        "url": "https://api.gdeltproject.org/api/v2/doc/doc",
+        "gdelt_query": '(Malaysia OR Sabah OR Sarawak OR Selangor OR Johor OR Perak OR Kedah OR Kelantan OR Terengganu OR Pahang OR Melaka OR "Kuala Lumpur" OR Putrajaya) sourcecountry:MY sourcelang:malay',
     },
 ]
 
@@ -183,6 +219,13 @@ CATEGORIES = [
         "color": "#0F766E",
         "icon": "heart",
         "description": "Nutrition, diets, superfoods, and reported findings on ingredients (informational only).",
+    },
+    {
+        "name": "Tourism & Heritage",
+        "group": "Food and lifestyle",
+        "color": "#0369A1",
+        "icon": "compass",
+        "description": "Local attractions, islands, heritage sites, eco-tourism, cultural festivals, and Visit Malaysia highlights.",
     },
     # Group C: Entertainment and features
     {

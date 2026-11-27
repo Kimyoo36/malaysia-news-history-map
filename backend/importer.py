@@ -218,7 +218,10 @@ def run_live_import(
                 if src["type"] == "rss":
                     raw_items = fetch_rss_items(src["url"], src.get("source_name", src["name"]))
                 elif src["type"] == "gdelt":
-                    raw_items = fetch_gdelt_items(src["url"])
+                    raw_items = fetch_gdelt_items(
+                        src["url"],
+                        query=src.get("gdelt_query") or '(Malaysia OR Sabah OR Sarawak OR Selangor OR Johor OR Penang OR Perak OR Kedah OR Kelantan OR Terengganu OR Pahang OR Melaka OR "Kuala Lumpur" OR Putrajaya) sourcecountry:MY sourcelang:english',
+                    )
                 else:
                     raw_items = []
                 fetched = len(raw_items)

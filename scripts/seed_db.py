@@ -344,6 +344,26 @@ CATEGORY_TEMPLATES: Dict[str, List[Tuple[str, str, List[str], List[str]]]] = {
             ["Lifestyle / Culture"],
         ),
     ],
+    "Tourism & Heritage": [
+        (
+            "Eco-tourism trail upgrade draws domestic travellers to {place} in {district}",
+            "State tourism planners unveiled refurbished boardwalks, bilingual heritage plaques, and guided nature walks at {place} in {district}, {state}. Local homestay operators reported stronger weekend bookings from families exploring rural eco-tourism routes. Guides highlighted birdwatching and traditional craft workshops along the corridor.",
+            ["Heritage Trailhead", "Eco-Tourism Boardwalk", "Hillside Viewpoint Park"],
+            ["Environment", "Lifestyle / Culture"],
+        ),
+        (
+            "Historic shophouse restoration revitalises cultural walking tour at {place}",
+            "Conservation architects and community volunteers in {district} completed facade restoration along {place}, opening a self-guided heritage trail across {state}. Visitors can scan QR plaques to view archival photographs and hear oral histories from longtime shopkeepers. Weekend visitor arrivals rose steadily following the launch.",
+            ["Old Town Heritage Row", "Historic Civic Square", "Waterfront Promenade"],
+            ["Lifestyle / Culture"],
+        ),
+        (
+            "Community homestay and gastronomy festival spotlights {district} attractions at {place}",
+            "Tourism Malaysia partners and village cooperatives hosted a three-day cultural showcase at {place}, pairing traditional craft demonstrations with regional dishes from across {district}. Domestic and regional travellers sampled local delicacies while touring nearby waterfalls and museums in {state}. Organisers plan to make the heritage festival an annual fixture.",
+            ["Cultural Heritage Square", "District Tourism Pavilion", "Riverside Craft Market"],
+            ["Food & Drink / Dining", "Lifestyle / Culture"],
+        ),
+    ],
 }
 
 NEEDS_LOCATION_SAMPLES = [
@@ -645,6 +665,64 @@ def seed_database(target_total: int = 1170, force_activity: bool = False) -> Non
                 session.add(nl_item)
                 existing_urls.add(nl["article_url"])
             session.flush()
+
+        # 4b. Guarantee any newly added category (e.g. Tourism & Heritage) reaches >= 60 items
+        existing_urls_cat = set(session.execute(select(News.article_url)).scalars().all())
+        selected_districts_cat, _ = _select_target_districts(all_districts)
+        min_d_cat, max_d_cat = get_rolling_5yr_window()
+        total_days_cat = (max_d_cat - min_d_cat).days
+        now_cat = utcnow()
+        rng_cat = random.Random(20261127)
+        for cat in cat_list:
+            c_cnt = session.execute(
+                select(func.count(News.id)).where(
+                    News.status == "published",
+                    News.primary_category_id == cat.id,
+                )
+            ).scalar_one()
+            if c_cnt < 60 and cat.name in CATEGORY_TEMPLATES:
+                templates = CATEGORY_TEMPLATES[cat.name]
+                need = 60 - c_cnt
+                for seq in range(need):
+                    dist = selected_districts_cat[seq % len(selected_districts_cat)]
+                    tpl_title, tpl_summary, place_types, sec_tag_names = templates[seq % len(templates)]
+                    pub_date = min_d_cat + timedelta(days=rng_cat.randint(0, max(1, total_days_cat)))
+                    created_at = now_cat - timedelta(days=rng_cat.randint(1, 45))
+                    place_label = place_types[rng_cat.randrange(len(place_types))]
+                    place_name = f"{place_label}, {dist.name}"
+                    lat = round(dist.latitude + rng_cat.uniform(-0.02, 0.02), 5)
+                    lon = round(dist.longitude + rng_cat.uniform(-0.02, 0.02), 5)
+                    sample_url = f"sample://malaysia-news/v4/{dist.boundary_ref}/{cat.id}/{seq + 1}"
+                    if sample_url in existing_urls_cat:
+                        continue
+                    item = News(
+                        title=tpl_title.format(district=dist.name, state=dist.state, place=place_name)[:300],
+                        summary=tpl_summary.format(district=dist.name, state=dist.state, place=place_name),
+                        published_date=pub_date,
+                        primary_category_id=cat.id,
+                        district_id=dist.id,
+                        place_name=place_name,
+                        latitude=lat,
+                        longitude=lon,
+                        location_accuracy="place",
+                        source_name=SOURCES[seq % len(SOURCES)],
+                        article_url=sample_url,
+                        view_count=0,
+                        is_sample=True,
+                        classification_confidence=round(rng_cat.uniform(0.82, 0.96), 2),
+                        status="published",
+                        created_at=created_at,
+                        updated_at=created_at,
+                    )
+                    item.tag_links = [
+                        NewsTag(category_id=existing_cats[tn].id)
+                        for tn in sec_tag_names[:2]
+                        if tn in existing_cats and existing_cats[tn].id != cat.id
+                    ]
+                    session.add(item)
+                    existing_urls_cat.add(sample_url)
+                    added_news += 1
+                session.flush()
 
         # 6. Seed initial import_log entry
         log_count = session.execute(select(func.count(ImportLog.id))).scalar_one()

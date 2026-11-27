@@ -3,6 +3,7 @@ import asyncio
 from collections import Counter
 import csv
 from datetime import date, datetime, timedelta
+import hmac
 import io
 import json
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -14,6 +15,8 @@ import tornado.ioloop
 import tornado.web
 
 from backend.config import (
+    ADMIN_PASSWORD,
+    COOKIE_SECRET,
     FOOD_EXTENDED_CATEGORIES,
     FOOD_PRIMARY_CATEGORIES,
     GEOJSON_PATH,
@@ -26,7 +29,7 @@ from backend.config import (
 from backend.db import IS_SQLITE, get_session
 from backend.importer import auto_detect_needs_location_queue, run_live_import
 from backend.location_matcher import has_food_signal
-from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, Search, View, utcnow
+from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, Place, Search, View, utcnow
 from backend.search_utils import is_safe_search_keyword, match_fields_fuzzy, normalize_keyword
 from backend.validation import ValidationError, validate_and_build_news
 from backend.weather import get_batch_weather, get_weather_for_coords, get_weather_for_district
@@ -518,6 +521,58 @@ class BaseAPIHandler(tornado.web.RequestHandler):
             "q": self.get_query_argument("q", ""),
             "sort": self.get_query_argument("sort", "newest").lower(),
         }
+
+    def is_admin_authed(self) -> bool:
+        if not ADMIN_PASSWORD:
+            return True
+        cookie_val = self.get_secure_cookie("admin_session", max_age_days=7)
+        if cookie_val and cookie_val.decode("utf-8", errors="ignore") == "authenticated":
+            return True
+        hdr_pw = self.request.headers.get("X-Admin-Password", "")
+        if hdr_pw and hmac.compare_digest(hdr_pw, ADMIN_PASSWORD):
+            return True
+        return False
+
+    def require_admin(self) -> bool:
+        if self.is_admin_authed():
+            return True
+        self.write_json({"error": "Admin login required.", "auth_required": True}, status_code=401)
+        return False
+
+
+class AdminAuthStatusHandler(BaseAPIHandler):
+    def get(self):
+        self.write_json({
+            "authenticated": self.is_admin_authed(),
+            "password_protected": bool(ADMIN_PASSWORD),
+        })
+
+
+class AdminLoginHandler(BaseAPIHandler):
+    def post(self):
+        try:
+            body = self.read_json_body()
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
+            return
+        password = str(body.get("password") or "")
+        if ADMIN_PASSWORD and hmac.compare_digest(password, ADMIN_PASSWORD):
+            self.set_secure_cookie(
+                "admin_session",
+                "authenticated",
+                expires_days=7,
+                httponly=True,
+                samesite="Lax",
+            )
+            self.write_json({"authenticated": True})
+        else:
+            self.write_json({"error": "Invalid admin password."}, status_code=401)
+
+
+class AdminLogoutHandler(BaseAPIHandler):
+    def post(self):
+        self.clear_cookie("admin_session")
+        self.write_json({"authenticated": False})
 
 
 class IndexHandler(tornado.web.RequestHandler):
@@ -1719,6 +1774,8 @@ class ImportStatusHandler(BaseAPIHandler):
 
 class TriggerImportHandler(BaseAPIHandler):
     async def post(self):
+        if not self.require_admin():
+            return
         loop = asyncio.get_running_loop()
 
         def _on_pub(ids: List[int]):
@@ -1736,6 +1793,8 @@ class TriggerImportHandler(BaseAPIHandler):
 
 class AdminNeedsLocationHandler(BaseAPIHandler):
     def get(self):
+        if not self.require_admin():
+            return
         with get_session() as session:
             rows = session.execute(
                 select(News)
@@ -1756,6 +1815,8 @@ class AdminLowConfidenceHandler(BaseAPIHandler):
     """Published items flagged with low classification_confidence (< 0.55) for owner review."""
 
     def get(self):
+        if not self.require_admin():
+            return
         with get_session() as session:
             rows = session.execute(
                 select(News)
@@ -1781,6 +1842,8 @@ class AdminClassifyNewsHandler(BaseAPIHandler):
     """One-click owner reclassification (primary category + up to 2 secondary tags)."""
 
     def post(self, news_id_str: str):
+        if not self.require_admin():
+            return
         if not news_id_str.isdigit():
             self.write_json({"error": "Invalid news id."}, status_code=400)
             return
@@ -1846,6 +1909,8 @@ class AdminClassifyNewsHandler(BaseAPIHandler):
 
 class AdminAssignLocationHandler(BaseAPIHandler):
     def post(self, news_id_str: str):
+        if not self.require_admin():
+            return
         if not news_id_str.isdigit():
             self.write_json({"error": "Invalid news id."}, status_code=400)
             return
@@ -1908,6 +1973,8 @@ class AdminAssignLocationHandler(BaseAPIHandler):
 
 class AdminRejectLocationHandler(BaseAPIHandler):
     def post(self, news_id_str: str):
+        if not self.require_admin():
+            return
         if not news_id_str.isdigit():
             self.write_json({"error": "Invalid news id."}, status_code=400)
             return
@@ -1927,6 +1994,8 @@ class AdminAutoDetectLocationsHandler(BaseAPIHandler):
     and publish matched items onto the map."""
 
     async def post(self, news_id_str: Optional[str] = None):
+        if not self.require_admin():
+            return
         news_id = int(news_id_str) if (news_id_str and news_id_str.isdigit()) else None
         try:
             body = self.read_json_body() if self.request.body else {}
@@ -1958,6 +2027,8 @@ class AdminRejectedNewsHandler(BaseAPIHandler):
     can review by date and accept any item onto the live map in one click."""
 
     def get(self):
+        if not self.require_admin():
+            return
         sort = self.get_query_argument("sort", "date_desc").lower()
         source_type = self.get_query_argument("source_type", "all").lower()
         q = self.get_query_argument("q", "").strip().lower()
@@ -2075,6 +2146,184 @@ class WeatherDistrictHandler(BaseAPIHandler):
         self.write_json({"weather": weather})
 
 
+class PlacesHandler(BaseAPIHandler):
+    """Curated, highly rated Malaysian Tourism, Food, and Culture & Heritage places."""
+
+    def get(self):
+        district_id_raw = self.get_query_argument("district_id", "")
+        district_id = int(district_id_raw) if district_id_raw.isdigit() else None
+        state_param = self.get_query_argument("state", "").strip()
+        place_type = self.get_query_argument("place_type", "all").strip().lower()
+        q = self.get_query_argument("q", "").strip().lower()
+
+        with get_session() as session:
+            stmt = (
+                select(Place)
+                .options(joinedload(Place.district))
+                .order_by(Place.rating.desc(), Place.review_count.desc(), Place.name.asc())
+            )
+            if district_id is not None:
+                stmt = stmt.where(Place.district_id == district_id)
+            elif state_param:
+                stmt = stmt.where(func.lower(Place.state) == state_param.lower())
+
+            rows = session.execute(stmt).scalars().all()
+            counts_by_type = {"tourism": 0, "food": 0, "culture": 0}
+            for r in rows:
+                if r.place_type in counts_by_type:
+                    counts_by_type[r.place_type] += 1
+
+            if place_type in ("tourism", "food", "culture"):
+                rows = [r for r in rows if r.place_type == place_type]
+
+            if q:
+                rows = [
+                    r for r in rows
+                    if q in (r.name or "").lower()
+                    or q in (r.summary or "").lower()
+                    or q in (r.highlights or "").lower()
+                    or q in (r.state or "").lower()
+                    or (r.district and q in r.district.name.lower())
+                ]
+
+            payload = [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "place_type": p.place_type,
+                    "district_id": p.district_id,
+                    "district_name": p.district.name if p.district else "",
+                    "state": p.state,
+                    "latitude": p.latitude,
+                    "longitude": p.longitude,
+                    "rating": round(float(p.rating), 1),
+                    "review_count": int(p.review_count or 0),
+                    "summary": p.summary,
+                    "highlights": [h.strip() for h in (p.highlights or "").split(",") if h.strip()],
+                    "best_time": p.best_time,
+                    "image_url": p.image_url,
+                    "source_url": p.source_url,
+                }
+                for p in rows
+            ]
+            self.write_json({
+                "places": payload,
+                "total": len(payload),
+                "counts_by_type": counts_by_type,
+            })
+
+
+class TimelineHandler(BaseAPIHandler):
+    """Year-by-year and monthly article timeline counts for researcher trend charts."""
+
+    def get(self):
+        district_id_raw = self.get_query_argument("district_id", "")
+        district_id = int(district_id_raw) if district_id_raw.isdigit() else None
+        state_param = self.get_query_argument("state", "").strip() or None
+
+        with get_session() as session:
+            args = self.parse_common_filter_args(session)
+            matched, _ = _query_filtered_news(
+                session,
+                district_id=district_id,
+                state_name=state_param if district_id is None else None,
+                category_ids=args["category_ids"],
+                primary_only=args["primary_only"],
+                food_only=args["food_only"],
+                date_from=args["date_from"],
+                date_to=args["date_to"],
+                source_type=args["source_type"],
+                q=args["q"],
+                district_search_only=(district_id is not None or state_param is not None),
+                sort="newest",
+            )
+
+            min_d, max_d = get_rolling_5yr_window()
+            years = list(range(min_d.year, max_d.year + 1))
+            by_year_map = {y: {"year": y, "total": 0, "real": 0, "sample": 0} for y in years}
+            by_month_map: Dict[str, int] = {}
+
+            for item, _, _ in matched:
+                y = item.published_date.year
+                if y not in by_year_map:
+                    by_year_map[y] = {"year": y, "total": 0, "real": 0, "sample": 0}
+                by_year_map[y]["total"] += 1
+                if item.is_sample:
+                    by_year_map[y]["sample"] += 1
+                else:
+                    by_year_map[y]["real"] += 1
+                ym = item.published_date.strftime("%Y-%m")
+                by_month_map[ym] = by_month_map.get(ym, 0) + 1
+
+            self.write_json({
+                "total": len(matched),
+                "by_year": [by_year_map[y] for y in sorted(by_year_map.keys())],
+                "by_month": [
+                    {"month": ym, "count": cnt}
+                    for ym, cnt in sorted(by_month_map.items())[-12:]
+                ],
+            })
+
+
+class ExportHandler(BaseAPIHandler):
+    """Export filtered Malaysia news results as CSV or JSON for researchers."""
+
+    def get(self):
+        fmt = self.get_query_argument("format", "csv").strip().lower()
+        district_id_raw = self.get_query_argument("district_id", "")
+        district_id = int(district_id_raw) if district_id_raw.isdigit() else None
+        state_param = self.get_query_argument("state", "").strip() or None
+
+        with get_session() as session:
+            args = self.parse_common_filter_args(session)
+            matched, _ = _query_filtered_news(
+                session,
+                district_id=district_id,
+                state_name=state_param if district_id is None else None,
+                category_ids=args["category_ids"],
+                primary_only=args["primary_only"],
+                food_only=args["food_only"],
+                date_from=args["date_from"],
+                date_to=args["date_to"],
+                source_type=args["source_type"],
+                q=args["q"],
+                district_search_only=(district_id is not None or state_param is not None),
+                sort=args["sort"],
+            )
+            records = [_serialize_news(item) for item, _, _ in matched]
+
+        scope_slug = "malaysia"
+        if state_param:
+            scope_slug = state_param.lower().replace(" ", "_").replace(".", "")
+        elif district_id is not None and records:
+            scope_slug = (records[0].get("district_name") or f"district_{district_id}").lower().replace(" ", "_")
+
+        if fmt == "json":
+            self.set_header("Content-Type", "application/json; charset=utf-8")
+            self.set_header("Content-Disposition", f'attachment; filename="malaysia_news_{scope_slug}.json"')
+            self.finish(json.dumps({"total": len(records), "items": records}, ensure_ascii=False, indent=2))
+            return
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "id", "published_date", "title", "primary_category", "secondary_tags",
+            "district", "state", "place_name", "latitude", "longitude",
+            "location_accuracy", "source_name", "article_url", "view_count", "is_sample", "summary",
+        ])
+        for r in records:
+            sec = "; ".join(t["name"] for t in (r.get("tags") or []))
+            writer.writerow([
+                r["id"], r["published_date"], r["title"], r["category_name"], sec,
+                r["district_name"], r["state"], r["place_name"], r["latitude"], r["longitude"],
+                r["location_accuracy"], r["source_name"], r["article_url"], r["view_count"],
+                "true" if r["is_sample"] else "false", r["summary"],
+            ])
+        self.set_header("Content-Type", "text/csv; charset=utf-8")
+        self.set_header("Content-Disposition", f'attachment; filename="malaysia_news_{scope_slug}.csv"')
+        self.finish("\ufeff" + buf.getvalue())
+
+
 def make_app() -> tornado.web.Application:
     return tornado.web.Application(
         [
@@ -2089,6 +2338,9 @@ def make_app() -> tornado.web.Application:
             (r"/api/districts/([0-9]+)/news", DistrictNewsHandler),
             (r"/api/states", StatesHandler),
             (r"/api/states/([^/]+)/news", StateNewsHandler),
+            (r"/api/places", PlacesHandler),
+            (r"/api/timeline", TimelineHandler),
+            (r"/api/export", ExportHandler),
             (r"/api/map/pins", MapPinsHandler),
             (r"/api/news", NewsListHandler),
             (r"/api/news/since", NewsSinceHandler),
@@ -2100,6 +2352,9 @@ def make_app() -> tornado.web.Application:
             (r"/api/searches", RecordSearchHandler),
             (r"/api/import/status", ImportStatusHandler),
             (r"/api/import/run", TriggerImportHandler),
+            (r"/api/admin/auth/status", AdminAuthStatusHandler),
+            (r"/api/admin/auth/login", AdminLoginHandler),
+            (r"/api/admin/auth/logout", AdminLogoutHandler),
             (r"/api/admin/needs-location", AdminNeedsLocationHandler),
             (r"/api/admin/rejected", AdminRejectedNewsHandler),
             (r"/api/admin/needs-location/auto-detect", AdminAutoDetectLocationsHandler),
@@ -2115,5 +2370,6 @@ def make_app() -> tornado.web.Application:
             (r"/api/weather/([0-9]+)", WeatherDistrictHandler),
             (r"/static/(.*)", tornado.web.StaticFileHandler, {"path": str(STATIC_DIR)}),
         ],
+        cookie_secret=COOKIE_SECRET,
         debug=False,
     )

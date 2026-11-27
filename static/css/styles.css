@@ -1187,6 +1187,274 @@ button {
   color: var(--text-muted);
 }
 
+.export-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.places-layer-btn.active {
+  background: #b45309;
+  color: #fff;
+  border-color: #92400e;
+}
+
+.panel-tabs {
+  margin: 8px 0 6px;
+}
+
+/* Researcher 5-Year Timeline Chart */
+.timeline-box {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.timeline-head h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--text-primary);
+}
+
+.timeline-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 76px;
+  padding-top: 6px;
+}
+
+.tl-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+}
+
+.tl-val {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.tl-bar-track {
+  width: 100%;
+  max-width: 28px;
+  height: 44px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.tl-bar-fill {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+  transition: height 0.25s ease;
+}
+
+.tl-yr {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+/* Top Places (Tourism, Food & Culture) Tab & Map Pins */
+.places-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.places-filter-bar .chip-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+.places-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.place-card {
+  padding: 13px 14px;
+  border-radius: 11px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.place-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.place-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.place-type-tourism { background: #0369a1; }
+.place-type-food { background: #c2410c; }
+.place-type-culture { background: #7c3aed; }
+
+.place-rating-pill {
+  font-size: 12px;
+  font-weight: 750;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.place-card h4 {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  line-height: 1.32;
+  color: var(--text-primary);
+}
+
+.place-card-summary {
+  margin: 0 0 8px;
+  font-size: 12.8px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.place-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.place-hl-chip {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.place-card-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 9px;
+}
+
+.place-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.place-pin-icon {
+  background: transparent;
+  border: none;
+}
+
+.place-pin-star {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.35);
+}
+
+/* Bookmark button on news cards & Saved Modal */
+.bookmark-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bookmark-btn:hover,
+.bookmark-btn.saved {
+  color: #b45309;
+  border-color: #f59e0b;
+  background: #fef3c7;
+}
+
+.bookmarks-list {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.bookmark-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.bookmark-row-body {
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.bookmark-row-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 3px;
+}
+
+.bookmark-row-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
 .map-ctrl-label {
   font-size: 11.5px;
   font-weight: 700;

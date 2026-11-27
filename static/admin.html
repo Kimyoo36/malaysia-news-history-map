@@ -309,9 +309,63 @@
       display: none;
     }
     .status-banner.show { display: block; }
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-overlay.show { display: flex; }
+    .login-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+    }
+    .login-card h2 { margin: 0 0 6px; font-size: 18px; }
+    .login-card p { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .login-card input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .login-err {
+      color: var(--err-text);
+      background: var(--err-bg);
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      margin-bottom: 12px;
+      display: none;
+    }
   </style>
 </head>
 <body>
+  <div id="adminLoginOverlay" class="login-overlay" role="dialog" aria-modal="true" aria-labelledby="adminLoginTitle">
+    <form id="adminLoginForm" class="login-card">
+      <h2 id="adminLoginTitle">Owner Admin Sign In</h2>
+      <p>Enter your admin password to manage rejected articles, low-confidence classifications, and live imports. (Set via <code>ADMIN_PASSWORD</code> env var.)</p>
+      <div id="adminLoginErr" class="login-err"></div>
+      <input type="password" id="adminPasswordInput" placeholder="Admin password" autocomplete="current-password" required />
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <a href="/" class="btn btn-outline">Back to Map</a>
+        <button type="submit" class="btn btn-primary" id="adminLoginSubmitBtn">Sign In</button>
+      </div>
+    </form>
+  </div>
+
   <header>
     <div>
       <h1>Owner Admin — Malaysia News History Map</h1>
@@ -319,6 +373,7 @@
     </div>
     <div class="hdr-actions">
       <button type="button" class="btn btn-primary" id="runImportBtn">Run Live Import Now</button>
+      <button type="button" class="btn btn-outline" id="adminLogoutBtn" style="display:none">Sign Out</button>
       <a href="/" class="btn btn-outline">&larr; Back to Interactive Map</a>
     </div>
   </header>
@@ -912,7 +967,59 @@
         }
       });
 
-      loadAll();
+      async function checkAuthAndBoot() {
+        const overlay = document.getElementById("adminLoginOverlay");
+        const logoutBtn = document.getElementById("adminLogoutBtn");
+        try {
+          const r = await fetch("/api/admin/auth/status");
+          const st = await r.json();
+          if (st.authenticated) {
+            overlay.classList.remove("show");
+            logoutBtn.style.display = st.password_protected ? "inline-flex" : "none";
+            await loadAll();
+          } else {
+            overlay.classList.add("show");
+            logoutBtn.style.display = "none";
+            document.getElementById("adminPasswordInput").focus();
+          }
+        } catch (_err) {
+          overlay.classList.add("show");
+        }
+      }
+
+      document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById("adminLoginErr");
+        const btn = document.getElementById("adminLoginSubmitBtn");
+        errEl.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "Signing in…";
+        try {
+          const pw = document.getElementById("adminPasswordInput").value;
+          const res = await fetch("/api/admin/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pw }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Sign in failed");
+          document.getElementById("adminPasswordInput").value = "";
+          await checkAuthAndBoot();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.style.display = "block";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In";
+        }
+      });
+
+      document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+        await fetch("/api/admin/auth/logout", { method: "POST" });
+        await checkAuthAndBoot();
+      });
+
+      checkAuthAndBoot();
     })();
   </script>
 </body>

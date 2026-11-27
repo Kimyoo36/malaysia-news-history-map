@@ -18,8 +18,9 @@ from backend.config import DATABASE_URL, HOST, LIVE_IMPORT_INTERVAL_MINUTES, POR
 from backend.db import get_session, init_db
 from backend.handlers import broadcast_live_update, make_app
 from backend.importer import run_live_import
-from backend.models import District, News, utcnow
+from backend.models import District, News, Place, utcnow
 from scripts.seed_db import seed_database
+from scripts.seed_places import seed_places
 
 
 def ensure_initialized() -> None:
@@ -29,9 +30,12 @@ def ensure_initialized() -> None:
         news_count = session.execute(
             select(func.count(News.id)).where(News.status == "published")
         ).scalar_one()
+        places_count = session.execute(select(func.count(Place.id))).scalar_one()
     if district_count == 0 or news_count < 1000:
         print("Ensuring initial 1,000+ database seed...")
         seed_database()
+    if places_count == 0:
+        seed_places()
 
 
 def _schedule_live_import() -> None:

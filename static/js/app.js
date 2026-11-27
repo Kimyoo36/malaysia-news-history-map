@@ -31,6 +31,12 @@
     selectedNewsId: null,
     mapLevel: "district", // 'district' (160 Daerah) | 'state' (16 Negeri)
     mapColorMode: "volume", // 'volume' | 'weather' | 'category'
+    allPlaces: [],
+    panelPlaces: [],
+    showPlacesLayer: true,
+    panelTab: "news", // 'news' | 'places'
+    placeTypeFilter: "all", // 'all' | 'tourism' | 'food' | 'culture'
+    bookmarks: [],
     filters: {
       categories: new Set(),
       primaryOnly: false,
@@ -62,6 +68,7 @@
   let map = null;
   let geoLayer = null;
   let pinsCluster = null;
+  let placesLayer = null;
   const layerByDistrictId = new Map();
   const layerByStateName = new Map();
   const pinByNewsId = new Map();
@@ -156,6 +163,8 @@
         return `<svg ${c}><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`;
       case "smile":
         return `<svg ${c}><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>`;
+      case "compass":
+        return `<svg ${c}><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`;
       default:
         return `<svg ${c}><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/></svg>`;
     }
@@ -586,6 +595,7 @@
       },
     });
     map.addLayer(pinsCluster);
+    placesLayer = L.layerGroup().addTo(map);
 
     map.fitBounds(REGION_BOUNDS.all, { padding: [24, 24] });
 
@@ -804,6 +814,315 @@
       pinByNewsId.set(item.id, m);
     }
     pinsCluster.addLayers(markers);
+  }
+
+  // --------------------------------------------------------------------------
+  // Top Places Layer & Panel Tab (Tourism, Food & Culture Highlights)
+  // --------------------------------------------------------------------------
+  const PLACE_TYPE_META = {
+    tourism: { label: "Tourism", color: "#0369a1", badgeCls: "place-type-tourism" },
+    food: { label: "Food", color: "#c2410c", badgeCls: "place-type-food" },
+    culture: { label: "Culture & Heritage", color: "#7c3aed", badgeCls: "place-type-culture" },
+  };
+
+  function renderPlaceMarkers(places) {
+    if (!placesLayer) return;
+    placesLayer.clearLayers();
+    if (!state.showPlacesLayer || !Array.isArray(places)) return;
+
+    places.forEach((p) => {
+      if (p.latitude == null || p.longitude == null) return;
+      const meta = PLACE_TYPE_META[p.place_type] || PLACE_TYPE_META.tourism;
+      const icon = L.divIcon({
+        className: "place-pin-icon",
+        html: `<div class="place-pin-star" style="background:${meta.color}" title="${escHtml(p.name)}">&#9733;</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      const marker = L.marker([p.latitude, p.longitude], { icon, zIndexOffset: 500 });
+      marker.bindTooltip(
+        `<strong>&#9733; ${escHtml(p.name)}</strong><br/><span>${meta.label} · ${p.rating}&#9733; (${p.review_count.toLocaleString()}) · ${escHtml(p.district_name)}, ${escHtml(p.state)}</span>`,
+        { direction: "top", offset: [0, -14] }
+      );
+      marker.on("click", async () => {
+        if (state.mapLevel === "state") {
+          await selectState(p.state, { zoomToState: false });
+        } else {
+          await selectDistrict(p.district_id, { zoomToDistrict: false });
+        }
+        setPanelTab("places");
+        if (map) map.flyTo([p.latitude, p.longitude], 12, { duration: 0.7 });
+      });
+      placesLayer.addLayer(marker);
+    });
+  }
+
+  function setPanelTab(tab) {
+    state.panelTab = tab === "places" ? "places" : "news";
+    document.querySelectorAll("[data-panel-tab]").forEach((b) => {
+      const active = b.dataset.panelTab === state.panelTab;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    document.getElementById("panelNewsTabContent").classList.toggle("hidden", state.panelTab !== "news");
+    document.getElementById("panelPlacesTabContent").classList.toggle("hidden", state.panelTab !== "places");
+    syncUrlFromState();
+  }
+
+  async function loadPanelPlaces({ districtId = null, stateName = null }) {
+    const params = {};
+    if (districtId !== null) params.district_id = districtId;
+    else if (stateName) params.state = stateName;
+    try {
+      const res = await apiGet("/api/places", params);
+      state.panelPlaces = res.places || [];
+      const badge = document.getElementById("panelPlacesCountBadge");
+      badge.textContent = state.panelPlaces.length ? `(${state.panelPlaces.length})` : "";
+      renderPanelPlacesList();
+    } catch (_err) {
+      state.panelPlaces = [];
+      renderPanelPlacesList();
+    }
+  }
+
+  function renderPanelPlacesList() {
+    const listEl = document.getElementById("panelPlacesList");
+    const filtered =
+      state.placeTypeFilter === "all"
+        ? state.panelPlaces
+        : state.panelPlaces.filter((p) => p.place_type === state.placeTypeFilter);
+
+    if (!filtered.length) {
+      const areaLabel = state.selectedStateName || (state.selectedDistrictId && state.districtById.get(state.selectedDistrictId)?.name) || "this area";
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <h4>No curated places for this filter in ${escHtml(areaLabel)}</h4>
+          <p>Switch to <strong>All</strong> types or switch to the <strong>States (Negeri)</strong> map to browse top Tourism, Food &amp; Culture highlights across the entire state.</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((p) => {
+        const meta = PLACE_TYPE_META[p.place_type] || PLACE_TYPE_META.tourism;
+        const hlHtml = (p.highlights || [])
+          .map((h) => `<span class="place-hl-chip">${escHtml(h)}</span>`)
+          .join("");
+        const firstTerm = (p.highlights && p.highlights[0]) || p.name.split(" ")[0];
+        return `
+          <article class="place-card">
+            <div class="place-card-top">
+              <span class="place-type-badge ${meta.badgeCls}">${meta.label}</span>
+              <span class="place-rating-pill">&#9733; ${p.rating.toFixed(1)} (${p.review_count.toLocaleString()})</span>
+            </div>
+            <h4>${escHtml(p.name)}</h4>
+            <p class="place-card-summary">${escHtml(p.summary)}</p>
+            <div class="place-highlights">${hlHtml}</div>
+            <div class="place-card-meta">
+              <strong>Location:</strong> ${escHtml(p.district_name)}, ${escHtml(p.state)} · <strong>Best time:</strong> ${escHtml(p.best_time)}
+            </div>
+            <div class="place-card-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-place-zoom="${p.id}" data-lat="${p.latitude}" data-lon="${p.longitude}">Zoom on map</button>
+              <button type="button" class="btn btn-accent btn-sm" data-place-news="${escHtml(firstTerm)}">Related local news</button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-place-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lat = Number(btn.dataset.lat);
+        const lon = Number(btn.dataset.lon);
+        if (!state.showPlacesLayer) {
+          state.showPlacesLayer = true;
+          document.getElementById("togglePlacesLayerBtn").classList.add("active");
+          document.getElementById("togglePlacesLayerBtn").setAttribute("aria-pressed", "true");
+          renderPlaceMarkers(state.allPlaces);
+        }
+        if (map && lat && lon) map.flyTo([lat, lon], 13, { duration: 0.7 });
+      });
+    });
+
+    listEl.querySelectorAll("[data-place-news]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kw = btn.dataset.placeNews;
+        setPanelTab("news");
+        runDistrictSearchQuery(kw, false);
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Researcher Tools: 5-Year Timeline Chart, Export CSV/JSON, Bookmarks, URL Sync
+  // --------------------------------------------------------------------------
+  async function loadPanelTimeline({ districtId = null, stateName = null }) {
+    const box = document.getElementById("panelTimelineBox");
+    const barsEl = document.getElementById("panelTimelineBars");
+    const metaEl = document.getElementById("panelTimelineMeta");
+    const params = {
+      ...getCommonFilterParams(),
+      q: state.filters.districtQuery || state.filters.globalQuery,
+    };
+    if (districtId !== null) params.district_id = districtId;
+    else if (stateName) params.state = stateName;
+
+    try {
+      const res = await apiGet("/api/timeline", params);
+      const years = res.by_year || [];
+      if (!years.length || res.total === 0) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+      const maxVal = Math.max(1, ...years.map((y) => y.total));
+      metaEl.textContent = `${res.total} total`;
+      barsEl.innerHTML = years
+        .map((y) => {
+          const pct = Math.max(y.total > 0 ? 10 : 0, Math.round((y.total / maxVal) * 100));
+          return `
+            <div class="tl-col" title="${y.year}: ${y.total} articles (${y.real} real, ${y.sample} sample)">
+              <span class="tl-val">${y.total}</span>
+              <div class="tl-bar-track">
+                <div class="tl-bar-fill" style="height:${pct}%"></div>
+              </div>
+              <span class="tl-yr">${y.year}</span>
+            </div>
+          `;
+        })
+        .join("");
+    } catch (_err) {
+      box.classList.add("hidden");
+    }
+  }
+
+  function triggerExport(format) {
+    const url = new URL("/api/export", window.location.origin);
+    url.searchParams.set("format", format);
+    const common = getCommonFilterParams();
+    Object.entries(common).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v).trim() !== "") url.searchParams.set(k, String(v));
+    });
+    const q = state.selectedDistrictId !== null || state.selectedStateName !== null
+      ? state.filters.districtQuery || state.filters.globalQuery
+      : state.filters.globalQuery;
+    if (q) url.searchParams.set("q", q);
+    if (state.selectedDistrictId !== null) url.searchParams.set("district_id", String(state.selectedDistrictId));
+    else if (state.selectedStateName) url.searchParams.set("state", state.selectedStateName);
+    window.location.href = url.toString();
+    showToast(`Exporting filtered Malaysia news (${format.toUpperCase()})…`);
+  }
+
+  const BOOKMARKS_KEY = "malaysia_news_map_bookmarks_v1";
+  function loadBookmarks() {
+    try {
+      const raw = localStorage.getItem(BOOKMARKS_KEY);
+      state.bookmarks = raw ? JSON.parse(raw) : [];
+    } catch (_err) {
+      state.bookmarks = [];
+    }
+    syncBookmarksBadge();
+  }
+
+  function saveBookmarks() {
+    try {
+      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
+    } catch (_err) {}
+    syncBookmarksBadge();
+  }
+
+  function isBookmarked(newsId) {
+    return state.bookmarks.some((b) => b.id === newsId);
+  }
+
+  function toggleBookmark(item) {
+    if (!item || !item.id) return;
+    const idx = state.bookmarks.findIndex((b) => b.id === item.id);
+    if (idx >= 0) {
+      state.bookmarks.splice(idx, 1);
+      showToast("Removed from saved bookmarks");
+    } else {
+      state.bookmarks.unshift({
+        id: item.id,
+        title: item.title,
+        district_id: item.district_id,
+        district_name: item.district_name,
+        state: item.state,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        published_date: item.published_date,
+        category_name: item.category_name,
+      });
+      showToast("Saved to research bookmarks");
+    }
+    saveBookmarks();
+    document.querySelectorAll(`[data-bookmark-btn="${item.id}"]`).forEach((btn) => {
+      const saved = isBookmarked(item.id);
+      btn.classList.toggle("saved", saved);
+      btn.innerHTML = saved ? "&#9733;" : "&#9734;";
+    });
+  }
+
+  function syncBookmarksBadge() {
+    const badge = document.getElementById("bookmarksCountBadge");
+    if (!badge) return;
+    badge.textContent = String(state.bookmarks.length);
+    badge.classList.toggle("hidden", state.bookmarks.length === 0);
+  }
+
+  function renderBookmarksModal() {
+    const listEl = document.getElementById("bookmarksList");
+    if (!state.bookmarks.length) {
+      listEl.innerHTML = `<div class="empty-mini">No saved articles yet. Click the &#9734; icon on any news card to bookmark it for research.</div>`;
+      return;
+    }
+    listEl.innerHTML = state.bookmarks
+      .map(
+        (b) => `
+          <div class="bookmark-row">
+            <div class="bookmark-row-body" data-bm-open="${b.id}">
+              <p class="bookmark-row-title">${escHtml(b.title)}</p>
+              <div class="bookmark-row-meta">${escHtml(b.district_name)}, ${escHtml(b.state)} · ${escHtml(b.category_name)} · ${formatDate(b.published_date)}</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" data-bm-rm="${b.id}" title="Remove">&times;</button>
+          </div>
+        `
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-bm-open]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const nid = Number(el.dataset.bmOpen);
+        const bm = state.bookmarks.find((x) => x.id === nid);
+        document.getElementById("bookmarksModal").classList.add("hidden");
+        if (bm) focusNewsItem(bm.id, bm.district_id, bm.latitude, bm.longitude, { openCard: true });
+      });
+    });
+
+    listEl.querySelectorAll("[data-bm-rm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nid = Number(btn.dataset.bmRm);
+        state.bookmarks = state.bookmarks.filter((x) => x.id !== nid);
+        saveBookmarks();
+        renderBookmarksModal();
+      });
+    });
+  }
+
+  function syncUrlFromState() {
+    if (!window.history || !window.history.replaceState) return;
+    const p = new URLSearchParams();
+    if (state.mapLevel === "state") p.set("map", "state");
+    if (state.selectedDistrictId !== null) p.set("district", String(state.selectedDistrictId));
+    else if (state.selectedStateName) p.set("state", state.selectedStateName);
+    if (state.panelTab === "places") p.set("tab", "places");
+    if (state.filters.foodOnly) p.set("food", "1");
+    if (state.filters.sourceType !== "all") p.set("src", state.filters.sourceType);
+    if (state.filters.globalQuery.trim()) p.set("q", state.filters.globalQuery.trim());
+    if (state.filters.categories.size > 0) p.set("cats", Array.from(state.filters.categories).join(","));
+    const qs = p.toString();
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
   }
 
   // --------------------------------------------------------------------------
@@ -1090,8 +1409,11 @@
     await Promise.all([
       loadSelectedDistrictNews(true),
       loadDistrictTrending(districtId),
+      loadPanelPlaces({ districtId }),
+      loadPanelTimeline({ districtId }),
       state.trending.scope === "district" ? loadTrendingSidebar() : Promise.resolve(),
     ]);
+    syncUrlFromState();
   }
 
   async function selectState(stateName, options = {}) {
@@ -1154,8 +1476,11 @@
     await Promise.all([
       loadSelectedStateNews(true),
       loadStateTrending(stateName),
+      loadPanelPlaces({ stateName }),
+      loadPanelTimeline({ stateName }),
       state.trending.scope === "district" ? loadTrendingSidebar() : Promise.resolve(),
     ]);
+    syncUrlFromState();
   }
 
   function renderStateDistrictChips(districtBreakdown, stateName) {
@@ -1346,6 +1671,7 @@
     applyWeatherTheme(state.userWeather, state.userWeather ? "Your area" : null);
     refreshMapShading();
     renderPins(state.allPins);
+    syncUrlFromState();
     setTimeout(() => map && map.invalidateSize(), 280);
   }
 
@@ -1577,7 +1903,10 @@
             <p class="news-card-summary">${highlightText(item.summary, hlTerms)}</p>
             <div class="news-card-footer">
               <span class="news-source">${escHtml(item.source_name)}</span>
-              ${actionHtml}
+              <div style="display:flex;align-items:center;gap:6px">
+                <button type="button" class="bookmark-btn ${isBookmarked(item.id) ? "saved" : ""}" data-bookmark-btn="${item.id}" title="Bookmark article for research">${isBookmarked(item.id) ? "&#9733;" : "&#9734;"}</button>
+                ${actionHtml}
+              </div>
             </div>
           </article>
         `;
@@ -1625,6 +1954,14 @@
     listEl.querySelectorAll('[data-action="read-full"]').forEach((el) => {
       el.addEventListener("click", () => {
         recordView(Number(el.dataset.newsId));
+      });
+    });
+
+    listEl.querySelectorAll("[data-bookmark-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nid = Number(btn.dataset.bookmarkBtn);
+        const item = state.districtNews.find((n) => n.id === nid);
+        if (item) toggleBookmark(item);
       });
     });
   }
@@ -2005,7 +2342,7 @@
     const count = state.filters.categories.size;
 
     if (count === 0) {
-      labelEl.textContent = "Categories (All 13)";
+      labelEl.textContent = `Categories (All ${state.categories.length || 14})`;
       summaryEl.innerHTML = "";
     } else {
       const modeSuffix = state.filters.primaryOnly ? " · primary" : "";
@@ -2410,6 +2747,53 @@
     document.getElementById("closeTrendingDrawerBtn").addEventListener("click", closeMobileTrendingDrawer);
     document.getElementById("drawerBackdrop").addEventListener("click", closeMobileTrendingDrawer);
 
+    // Top Places layer toggle on map
+    document.getElementById("togglePlacesLayerBtn").addEventListener("click", () => {
+      state.showPlacesLayer = !state.showPlacesLayer;
+      const btn = document.getElementById("togglePlacesLayerBtn");
+      btn.classList.toggle("active", state.showPlacesLayer);
+      btn.setAttribute("aria-pressed", String(state.showPlacesLayer));
+      renderPlaceMarkers(state.allPlaces);
+    });
+
+    // Side panel tabs (News History vs Top Places)
+    document.querySelectorAll("[data-panel-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setPanelTab(btn.dataset.panelTab));
+    });
+
+    // Top Places type filter chips
+    document.querySelectorAll("[data-place-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.placeTypeFilter = btn.dataset.placeType;
+        document.querySelectorAll("[data-place-type]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.placeType === state.placeTypeFilter);
+        });
+        renderPanelPlacesList();
+      });
+    });
+
+    // Researcher CSV / JSON Export buttons
+    document.getElementById("exportCsvBtn").addEventListener("click", () => triggerExport("csv"));
+    document.getElementById("exportJsonBtn").addEventListener("click", () => triggerExport("json"));
+
+    // Saved Bookmarks modal
+    const bmModal = document.getElementById("bookmarksModal");
+    document.getElementById("openBookmarksBtn").addEventListener("click", () => {
+      renderBookmarksModal();
+      bmModal.classList.remove("hidden");
+    });
+    document.getElementById("closeBookmarksModal").addEventListener("click", () => bmModal.classList.add("hidden"));
+    document.getElementById("doneBookmarksBtn").addEventListener("click", () => bmModal.classList.add("hidden"));
+    bmModal.addEventListener("click", (e) => {
+      if (e.target === bmModal) bmModal.classList.add("hidden");
+    });
+    document.getElementById("clearAllBookmarksBtn").addEventListener("click", () => {
+      state.bookmarks = [];
+      saveBookmarks();
+      renderBookmarksModal();
+      showToast("Cleared all saved bookmarks");
+    });
+
     bindAddNewsModal();
   }
 
@@ -2574,7 +2958,7 @@
     addDate.value = bounds.max;
 
     document.getElementById("brandWindowSub").textContent =
-      `Discover local history by district · 13 categories · ${formatDate(bounds.min)} – ${formatDate(bounds.max)}`;
+      `Discover local history by district & state · ${state.categories.length || 14} categories · ${formatDate(bounds.min)} – ${formatDate(bounds.max)}`;
     document.getElementById("addNewsWindowHelp").textContent =
       `Every real article requires a valid URL and a date within the rolling 5-year window (${bounds.min} to ${bounds.max}). Leave District empty to route to the Admin review queue.`;
   }
@@ -2583,6 +2967,7 @@
   // Bootstrap
   // --------------------------------------------------------------------------
   async function init() {
+    loadBookmarks();
     initWeatherFxToggle();
     initMap();
     bindControls();
@@ -2590,12 +2975,13 @@
     document.getElementById("scopeDistrictBtn").disabled = true;
 
     try {
-      const [catRes, geoRes, statesGeoRes, distRes, statesRes, pinsRes, statusRes] = await Promise.all([
+      const [catRes, geoRes, statesGeoRes, distRes, statesRes, placesRes, pinsRes, statusRes] = await Promise.all([
         apiGet("/api/categories"),
         fetch("/api/geojson").then((r) => r.json()),
         fetch("/api/geojson/states").then((r) => r.json()),
         apiGet("/api/districts"),
         apiGet("/api/states"),
+        apiGet("/api/places"),
         apiGet("/api/map/pins"),
         apiGet("/api/import/status", { coverage: "0" }),
       ]);
@@ -2612,6 +2998,7 @@
       state.states = statesRes.states || [];
       state.stateByName.clear();
       state.states.forEach((s) => state.stateByName.set(s.state, s));
+      state.allPlaces = placesRes.places || [];
       state.allPins = pinsRes.pins || [];
       state.live.lastCheckedIso = pinsRes.server_time || statusRes.server_time;
 
@@ -2628,9 +3015,49 @@
       populateAddNewsSelects();
       renderGeoJSON();
       renderPins(state.allPins);
+      renderPlaceMarkers(state.allPlaces);
       updateMapStatsPill();
       updateImportStatusUI(statusRes);
       await loadTrendingSidebar();
+
+      // Restore shareable URL state (?map=state&state=Kedah&district=...&q=...&food=1&src=real&tab=places)
+      const urlParams = new URLSearchParams(window.location.search);
+      let needsRefresh = false;
+      if (urlParams.get("food") === "1") {
+        state.filters.foodOnly = true;
+        syncFoodOnlyButton();
+        needsRefresh = true;
+      }
+      if (urlParams.get("src") && ["all", "real", "sample"].includes(urlParams.get("src"))) {
+        state.filters.sourceType = urlParams.get("src");
+        document.getElementById("sourceTypeSelect").value = state.filters.sourceType;
+        needsRefresh = true;
+      }
+      if (urlParams.get("q")) {
+        state.filters.globalQuery = urlParams.get("q");
+        document.getElementById("globalSearchInput").value = state.filters.globalQuery;
+        document.getElementById("clearGlobalSearchBtn").classList.remove("hidden");
+        needsRefresh = true;
+      }
+      if (urlParams.get("cats")) {
+        urlParams.get("cats").split(",").map(Number).filter(Boolean).forEach((cid) => state.filters.categories.add(cid));
+        renderGroupedCategoryPopover();
+        needsRefresh = true;
+      }
+      if (needsRefresh) {
+        await refreshAllViews();
+      }
+      if (urlParams.get("map") === "state") {
+        setMapLevel("state", { skipAutoSelect: true });
+      }
+      if (urlParams.get("district") && state.districtById.has(Number(urlParams.get("district")))) {
+        await selectDistrict(Number(urlParams.get("district")), { zoomToDistrict: true });
+      } else if (urlParams.get("state") && state.stateByName.has(urlParams.get("state"))) {
+        await selectState(urlParams.get("state"), { zoomToState: true });
+      }
+      if (urlParams.get("tab") === "places") {
+        setPanelTab("places");
+      }
 
       detectInitialUserWeather();
       loadBatchWeather(true);

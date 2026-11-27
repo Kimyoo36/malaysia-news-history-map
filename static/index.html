@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=8" />
 </head>
 <body>
   <!-- Subtle ambient weather animation layer (non-interactive, respects reduced motion) -->
@@ -61,6 +61,10 @@
           <span id="weatherFxLabel">FX On</span>
         </button>
 
+        <button type="button" id="openBookmarksBtn" class="btn btn-outline" title="Saved research bookmarks (stored locally in your browser)">
+          &#9733; Saved <span class="admin-queue-badge hidden" id="bookmarksCountBadge">0</span>
+        </button>
+
         <a href="/admin" class="btn btn-outline" id="adminLinkBtn" title="Owner Admin, Coverage Stats & Review Queues">
           Admin <span class="admin-queue-badge hidden" id="adminQueueBadge">0</span>
         </a>
@@ -71,21 +75,21 @@
       </div>
     </div>
 
-    <!-- Filter Bar: Grouped Categories Popover, Food Only Quick Toggle, Source, Date, Sort, Clear -->
+    <!-- Filter Bar: Grouped Categories Popover, Food Only Quick Toggle, Source, Date, Sort, Export, Clear -->
     <div class="topbar-row topbar-filters" aria-label="News filters">
       <div class="category-bar-left">
         <div class="cat-dropdown-wrap">
           <button type="button" id="categoryDropdownBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-haspopup="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-            <span id="categoryDropdownLabel">Categories (All 13)</span>
+            <span id="categoryDropdownLabel">Categories (All 14)</span>
             <span aria-hidden="true">&#9662;</span>
           </button>
 
           <!-- Grouped 3-Column Category Multi-Select Popover -->
-          <div class="cat-popover hidden" id="categoryPopover" role="dialog" aria-label="Filter by 13 categories">
+          <div class="cat-popover hidden" id="categoryPopover" role="dialog" aria-label="Filter by 14 categories">
             <div class="cat-popover-head">
               <div>
-                <strong>Filter by Category (3 Groups · 13 Categories)</strong>
+                <strong>Filter by Category (3 Groups · 14 Categories)</strong>
                 <label class="primary-only-toggle">
                   <input type="checkbox" id="primaryOnlyCheckbox" />
                   <span>Primary category only</span>
@@ -147,6 +151,11 @@
             <option value="oldest">Oldest first</option>
             <option value="trending">Trending</option>
           </select>
+        </div>
+
+        <div class="export-btns" role="group" aria-label="Export filtered news">
+          <button type="button" id="exportCsvBtn" class="btn btn-outline btn-sm" title="Download filtered Malaysia news as CSV for research">CSV</button>
+          <button type="button" id="exportJsonBtn" class="btn btn-outline btn-sm" title="Download filtered Malaysia news as JSON">JSON</button>
         </div>
 
         <button type="button" id="clearFiltersBtn" class="btn btn-outline btn-sm">
@@ -260,13 +269,14 @@
           <button type="button" class="chip-btn" data-region="peninsular">Peninsular</button>
           <button type="button" class="chip-btn" data-region="sabah">Sabah</button>
           <button type="button" class="chip-btn" data-region="sarawak">Sarawak</button>
+          <button type="button" class="chip-btn places-layer-btn active" id="togglePlacesLayerBtn" aria-pressed="true" title="Show/hide curated Top Places (Tourism, Food &amp; Culture) pins on the map">&#9733; Top Places</button>
         </div>
       </div>
 
-      <!-- Expandable 13-Category Color & Icon Legend Drawer -->
-      <div class="category-legend-panel hidden" id="categoryLegendPanel" role="region" aria-label="13 Categories Color and Icon Legend">
+      <!-- Expandable 14-Category Color & Icon Legend Drawer -->
+      <div class="category-legend-panel hidden" id="categoryLegendPanel" role="region" aria-label="14 Categories Color and Icon Legend">
         <div class="cat-legend-head">
-          <strong>13 Categories · Fixed Colors &amp; Pin Icons</strong>
+          <strong>14 Categories · Fixed Colors &amp; Pin Icons</strong>
           <button type="button" class="btn-clear-input" style="position:static" id="closeLegendPanelBtn" aria-label="Close legend">&times;</button>
         </div>
         <div class="cat-legend-grid" id="categoryLegendGrid"></div>
@@ -283,7 +293,7 @@
             <span id="mapLastUpdatedText">Checking updates…</span>
           </div>
           <button type="button" class="map-legend-toggle-btn" id="toggleCategoryLegendBtn" aria-expanded="false">
-            Category legend (13)
+            Category legend (14)
           </button>
         </div>
 
@@ -315,6 +325,12 @@
           </div>
         </div>
 
+        <!-- Panel Dual Tabs: News History vs Top Places (Tourism, Food & Culture) -->
+        <div class="segmented-control panel-tabs" role="tablist" aria-label="Panel view">
+          <button type="button" class="seg-btn active" data-panel-tab="news" id="panelTabNewsBtn" role="tab" aria-selected="true">News History</button>
+          <button type="button" class="seg-btn" data-panel-tab="places" id="panelTabPlacesBtn" role="tab" aria-selected="false">&#9733; Top Places <span id="panelPlacesCountBadge"></span></button>
+        </div>
+
         <!-- District-only Search Box (Hint Words) -->
         <div class="district-search-box" role="search" aria-label="Search within selected district">
           <div class="district-search-input-wrap">
@@ -342,31 +358,54 @@
       </div>
 
       <div class="district-panel-scroll" id="districtPanelScroll">
-        <!-- State-mode District Breakdown & Drill-down Chips -->
-        <section class="state-districts-box hidden" id="stateDistrictsBox" aria-label="Districts in this state">
-          <div class="state-districts-head">
-            <h3>Districts in <span id="stateDistrictsTitle">state</span></h3>
-            <button type="button" class="link-btn" id="switchToDistrictsInStateBtn">Explore districts on map &rarr;</button>
-          </div>
-          <div id="stateDistrictChips" class="state-district-chips"></div>
-        </section>
+        <!-- TAB 1: NEWS HISTORY -->
+        <div id="panelNewsTabContent">
+          <!-- State-mode District Breakdown & Drill-down Chips -->
+          <section class="state-districts-box hidden" id="stateDistrictsBox" aria-label="Districts in this state">
+            <div class="state-districts-head">
+              <h3>Districts in <span id="stateDistrictsTitle">state</span></h3>
+              <button type="button" class="link-btn" id="switchToDistrictsInStateBtn">Explore districts on map &rarr;</button>
+            </div>
+            <div id="stateDistrictChips" class="state-district-chips"></div>
+          </section>
 
-        <!-- District / State Trending Section -->
-        <section class="district-trending-box" id="districtTrendingBox" aria-label="Trending in this area">
-          <div class="district-trending-head">
-            <h3>Trending in <span id="districtTrendingName">district</span></h3>
-            <span class="tiny-pill" id="districtTrendingStatus">Last 7d</span>
-          </div>
-          <div id="districtTrendingContent" class="district-trending-content"></div>
-        </section>
+          <!-- Researcher Timeline Trend Chart (Year-by-Year) -->
+          <section class="timeline-box hidden" id="panelTimelineBox" aria-label="5-year news history timeline">
+            <div class="timeline-head">
+              <h3>5-Year Timeline</h3>
+              <span class="tiny-pill" id="panelTimelineMeta">2021–2026</span>
+            </div>
+            <div class="timeline-bars" id="panelTimelineBars"></div>
+          </section>
 
-        <!-- District News Cards List (paginated + load more on scroll) -->
-        <section class="district-news-section" aria-label="District news articles">
-          <div id="districtNewsList" class="news-cards-list"></div>
-          <div id="districtLoadMoreWrap" class="load-more-wrap hidden">
-            <button type="button" class="btn btn-outline btn-sm" id="loadMoreDistrictBtn">Load more articles</button>
+          <!-- District / State Trending Section -->
+          <section class="district-trending-box" id="districtTrendingBox" aria-label="Trending in this area">
+            <div class="district-trending-head">
+              <h3>Trending in <span id="districtTrendingName">district</span></h3>
+              <span class="tiny-pill" id="districtTrendingStatus">Last 7d</span>
+            </div>
+            <div id="districtTrendingContent" class="district-trending-content"></div>
+          </section>
+
+          <!-- District News Cards List (paginated + load more on scroll) -->
+          <section class="district-news-section" aria-label="District news articles">
+            <div id="districtNewsList" class="news-cards-list"></div>
+            <div id="districtLoadMoreWrap" class="load-more-wrap hidden">
+              <button type="button" class="btn btn-outline btn-sm" id="loadMoreDistrictBtn">Load more articles</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: TOP PLACES (TOURISM, FOOD & CULTURE) -->
+        <div id="panelPlacesTabContent" class="hidden">
+          <div class="places-filter-bar" role="group" aria-label="Filter top places by type">
+            <button type="button" class="chip-btn active" data-place-type="all">All</button>
+            <button type="button" class="chip-btn" data-place-type="tourism">Tourism</button>
+            <button type="button" class="chip-btn" data-place-type="food">Food</button>
+            <button type="button" class="chip-btn" data-place-type="culture">Culture &amp; Heritage</button>
           </div>
-        </section>
+          <div id="panelPlacesList" class="places-cards-list"></div>
+        </div>
       </div>
     </aside>
   </div>
@@ -472,8 +511,24 @@
     <button type="button" class="toast-close-btn" id="toastCloseBtn" aria-label="Dismiss">&times;</button>
   </div>
 
+  <!-- Saved Bookmarks Modal (localStorage, anonymous) -->
+  <div class="modal-overlay hidden" id="bookmarksModal" role="dialog" aria-modal="true" aria-labelledby="bookmarksModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="bookmarksModalTitle">&#9733; Saved Research Bookmarks</h2>
+        <button type="button" class="btn-icon" id="closeBookmarksModal" aria-label="Close bookmarks">&times;</button>
+      </div>
+      <p class="modal-subtitle">Articles you bookmark are stored privately in your browser (never sent to any server).</p>
+      <div id="bookmarksList" class="bookmarks-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="clearAllBookmarksBtn">Clear all</button>
+        <button type="button" class="btn btn-accent" id="doneBookmarksBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <script src="/static/vendor/markercluster/leaflet.markercluster.js"></script>
-  <script src="/static/js/app.js?v=7"></script>
+  <script src="/static/js/app.js?v=8"></script>
 </body>
 </html>

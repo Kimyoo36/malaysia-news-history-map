@@ -34,6 +34,7 @@ class District(Base):
     boundary_ref = Column(String(64), nullable=False, unique=True)
 
     news_items = relationship("News", back_populates="district")
+    places = relationship("Place", back_populates="district")
     weather = relationship("WeatherCache", back_populates="district", uselist=False)
 
     __table_args__ = (
@@ -174,3 +175,33 @@ class ImportLog(Base):
     skipped_count = Column(Integer, nullable=False, default=0)
     needs_location_count = Column(Integer, nullable=False, default=0)
     error_message = Column(Text, nullable=True)
+
+
+class Place(Base):
+    """Curated, highly rated Malaysian Tourism, Food, and Culture & Heritage places."""
+
+    __tablename__ = "places"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(160), nullable=False)
+    # tourism | food | culture
+    place_type = Column(String(24), nullable=False, index=True)
+    district_id = Column(Integer, ForeignKey("districts.id", ondelete="RESTRICT"), nullable=False, index=True)
+    state = Column(String(80), nullable=False, index=True)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    rating = Column(Float, nullable=False, default=4.6, index=True)
+    review_count = Column(Integer, nullable=False, default=500)
+    summary = Column(Text, nullable=False)
+    highlights = Column(String(300), nullable=False, default="")
+    best_time = Column(String(120), nullable=False, default="Year-round")
+    image_url = Column(String(1000), nullable=True)
+    source_url = Column(String(1000), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+    district = relationship("District", back_populates="places")
+
+    __table_args__ = (
+        Index("idx_places_state_type", "state", "place_type"),
+        Index("idx_places_district_type", "district_id", "place_type"),
+    )

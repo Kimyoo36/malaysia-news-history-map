@@ -17,21 +17,25 @@ from sqlalchemy import inspect, text
 import tornado.httpserver
 import tornado.ioloop
 
+from backend.config import ADMIN_PASSWORD
 from backend.db import engine, get_session, init_db
 from backend.handlers import make_app
 from backend.location_matcher import LocationMatcher, classify_categories
 from backend.models import News, Search
 from backend.search_utils import is_safe_search_keyword
 from scripts.seed_db import seed_database
+from scripts.seed_places import seed_places
 
 
 PORT = 8767
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def req(method: str, path: str, body=None):
+def req(method: str, path: str, body=None, extra_headers=None):
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Content-Type": "application/json"} if body is not None else {}
+    if extra_headers:
+        headers.update(extra_headers)
     r = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
     t0 = time.perf_counter()
     try:
@@ -53,13 +57,14 @@ def req(method: str, path: str, body=None):
 def run_tests():
     init_db()
     seed_database()
+    seed_places()
 
-    # 1. Verify all 9 tables, privacy columns, required indexes & FTS5 full-text index
+    # 1. Verify all 10 tables (incl. places), privacy columns, required indexes & FTS5 full-text index
     insp = inspect(engine)
     tables = set(insp.get_table_names())
     required_tables = {
         "districts", "category_groups", "categories", "news", "news_tags",
-        "views", "searches", "weather_cache", "import_log",
+        "views", "searches", "weather_cache", "import_log", "places",
     }
     assert required_tables.issubset(tables), f"Missing tables: {required_tables - tables}"
     assert "news_fts" in tables, "Missing FTS5 full-text index"
@@ -127,24 +132,24 @@ def run_tests():
     time.sleep(0.5)
 
     try:
-        # 3. 3 Groups, 13 Categories with unique icons & /api/categories/counts
+        # 3. 3 Groups, 14 Categories (incl. Tourism & Heritage) with unique icons & /api/categories/counts
         st, cats_res, _ = req("GET", "/api/categories")
-        assert st == 200 and len(cats_res["groups"]) == 3 and len(cats_res["categories"]) == 13
+        assert st == 200 and len(cats_res["groups"]) == 3 and len(cats_res["categories"]) == 14
         icons = {c["icon"] for c in cats_res["categories"]}
-        assert len(icons) == 13, f"Expected 13 unique pin icons, got {len(icons)}"
+        assert len(icons) == 14, f"Expected 14 unique pin icons, got {len(icons)}"
 
         st, cat_counts, _ = req("GET", "/api/categories/counts")
-        assert st == 200 and len(cat_counts["by_category"]) == 13 and len(cat_counts["by_group"]) == 3
-        print("[PASS] 3. 3 category groups, 13 categories with 13 unique pin icons, and /api/categories/counts verified.")
+        assert st == 200 and len(cat_counts["by_category"]) == 14 and len(cat_counts["by_group"]) == 3
+        print("[PASS] 3. 3 category groups, 14 categories (incl. Tourism & Heritage) with 14 unique pin icons verified.")
 
-        # 4. 1,000+ & 13-Category Coverage Targets
+        # 4. 1,000+ & 14-Category Coverage Targets
         st, status_res, _ = req("GET", "/api/import/status?coverage=1")
         assert st == 200
         cov = status_res["coverage"]
         assert cov["total_published"] >= 1000
         assert cov["states_covered"] == 16 and cov["min_per_state"] >= 20
         assert cov["districts_5plus"] >= 60
-        assert cov["min_per_category"] >= 50 and len(cov["by_category"]) == 13
+        assert cov["min_per_category"] >= 50 and len(cov["by_category"]) == 14
         assert cov["group_bc_total"] >= 300
         assert cov["food_districts_count"] >= 40
         print(
@@ -181,15 +186,19 @@ def run_tests():
             f"district top_category & category_breakdown verified."
         )
 
-        # 6. Admin Low-Confidence Classification Review & 1-click approve
-        st, low_conf, _ = req("GET", "/api/admin/low-confidence")
+        # 6. Admin Auth Protection + Low-Confidence Classification Review & 1-click approve
+        st_unauth, _, _ = req("GET", "/api/admin/low-confidence")
+        assert st_unauth == 401, f"Expected 401 without admin auth, got {st_unauth}"
+
+        admin_hdr = {"X-Admin-Password": ADMIN_PASSWORD}
+        st, low_conf, _ = req("GET", "/api/admin/low-confidence", extra_headers=admin_hdr)
         assert st == 200 and low_conf["total"] >= 1
         lc_item = low_conf["items"][0]
         orig_conf = lc_item["classification_confidence"]
         st, reclassified, _ = req("POST", f"/api/admin/news/{lc_item['id']}/classify", {
             "primary_category_id": food_cat["id"],
             "secondary_tag_ids": [cats_res["categories"][7]["id"]],
-        })
+        }, extra_headers=admin_hdr)
         assert st == 200 and reclassified["item"]["classification_confidence"] == 1.0
         assert len(reclassified["item"]["tags"]) == 1
         # Restore original confidence so admin queue stays populated for user demo
@@ -197,7 +206,7 @@ def run_tests():
             n = session.get(News, lc_item["id"])
             if n:
                 n.classification_confidence = orig_conf
-        print("[PASS] 6. Admin low-confidence classification review queue & 1-click reclassify verified.")
+        print("[PASS] 6. Admin password protection (401/200) & low-confidence classification review verified.")
 
         # 7. Trending Now (4 sections) & safety filter
         st, trend, _ = req("GET", "/api/trending?window=24h&scope=all")
@@ -290,6 +299,30 @@ def run_tests():
         print(
             f"[PASS] 9. Dual Map (Daerah + Negeri): 16 DOSM state polygons, Kedah ({kedah['news_count']}), "
             f"Terengganu ({terengganu['news_count']}), state news & state trending verified ({ms_states:.1f}ms)."
+        )
+
+        # 10. Top Places (Tourism, Food & Culture), Researcher Timeline & CSV/JSON Export + BM Classifier
+        st, places_all, ms_pl = req("GET", "/api/places")
+        assert st == 200 and places_all["total"] >= 50 and ms_pl < 300
+        place_states = {p["state"] for p in places_all["places"]}
+        assert len(place_states) == 16, f"Expected curated places across all 16 states, got {len(place_states)}"
+
+        st, tl_res, ms_tl = req("GET", "/api/timeline?state=Terengganu")
+        assert st == 200 and tl_res["total"] >= 20 and len(tl_res["by_year"]) >= 5 and ms_tl < 300
+
+        st, exp_csv, _ = req("GET", "/api/export?format=csv&state=Melaka")
+        assert st == 200 and "published_date,title,primary_category" in str(exp_csv)
+        st, exp_json, _ = req("GET", "/api/export?format=json&state=Kedah")
+        assert st == 200 and exp_json["total"] >= 20
+
+        bm_cat, _, bm_conf = classify_categories(
+            "Mangsa banjir di Kuala Terengganu dipindahkan ke pusat pemindahan sementara",
+            "Hujan lebat sejak semalam menyebabkan banjir kilat melanda kawasan kampung.",
+        )
+        assert bm_cat == "Environment" and bm_conf >= 0.7, (bm_cat, bm_conf)
+        print(
+            f"[PASS] 10. Top Places ({places_all['total']} across 16 states), Timeline ({ms_tl:.1f}ms), "
+            f"CSV/JSON Export, & Bahasa Melayu classifier verified."
         )
 
     finally:
