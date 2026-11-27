@@ -742,10 +742,12 @@ class CategoryCountsHandler(BaseAPIHandler):
 
 class DistrictsHandler(BaseAPIHandler):
     def get(self):
+        state_filter = self.get_query_argument("state", "").strip() or None
         with get_session() as session:
             args = self.parse_common_filter_args(session)
             matched, _ = _query_filtered_news(
                 session,
+                state_name=state_filter,
                 category_ids=args["category_ids"],
                 primary_only=args["primary_only"],
                 food_only=args["food_only"],
@@ -809,10 +811,12 @@ class StatesHandler(BaseAPIHandler):
     """State (Negeri) level aggregated stats, top category, weather & district lists."""
 
     def get(self):
+        state_filter = self.get_query_argument("state", "").strip() or None
         with get_session() as session:
             args = self.parse_common_filter_args(session)
             matched, _ = _query_filtered_news(
                 session,
+                state_name=state_filter,
                 category_ids=args["category_ids"],
                 primary_only=args["primary_only"],
                 food_only=args["food_only"],
@@ -918,6 +922,7 @@ class MapPinsHandler(BaseAPIHandler):
     def get(self):
         district_id_raw = self.get_query_argument("district_id", "")
         district_id = int(district_id_raw) if district_id_raw.isdigit() else None
+        state_filter = self.get_query_argument("state", "").strip() or None
         district_search = self.get_query_argument("district_search", "0") == "1"
 
         with get_session() as session:
@@ -925,6 +930,7 @@ class MapPinsHandler(BaseAPIHandler):
             matched, _ = _query_filtered_news(
                 session,
                 district_id=district_id,
+                state_name=state_filter if district_id is None else None,
                 category_ids=args["category_ids"],
                 primary_only=args["primary_only"],
                 food_only=args["food_only"],
@@ -951,6 +957,7 @@ class NewsListHandler(BaseAPIHandler):
     def get(self):
         district_id_raw = self.get_query_argument("district_id", "")
         district_id = int(district_id_raw) if district_id_raw.isdigit() else None
+        state_filter = self.get_query_argument("state", "").strip() or None
         scope_mode = self.get_query_argument("district_search", "0") == "1"
 
         try:
@@ -964,6 +971,7 @@ class NewsListHandler(BaseAPIHandler):
             matched, recent_views = _query_filtered_news(
                 session,
                 district_id=district_id,
+                state_name=state_filter if district_id is None else None,
                 category_ids=args["category_ids"],
                 primary_only=args["primary_only"],
                 food_only=args["food_only"],
@@ -1603,11 +1611,7 @@ class TrendingHandler(BaseAPIHandler):
             if (scope == "district" and district_id_raw.isdigit())
             else None
         )
-        state_param = (
-            self.get_query_argument("state", "").strip()
-            if scope == "state"
-            else ""
-        ) or None
+        state_param = self.get_query_argument("state", "").strip() or None
 
         with get_session() as session:
             state_district_ids: Optional[Set[int]] = None

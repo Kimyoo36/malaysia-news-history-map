@@ -292,6 +292,10 @@ def run_tests():
         terengganu = next(s for s in st_list["states"] if s["state"] == "Terengganu")
         assert kedah["news_count"] >= 20 and terengganu["news_count"] >= 20
 
+        # State filter isolates pins strictly to the chosen state
+        st, kedah_pins, _ = req("GET", "/api/map/pins?state=Kedah")
+        assert st == 200 and kedah_pins["total"] == kedah["news_count"]
+
         st, kedah_news, ms_kn = req("GET", "/api/states/Kedah/news")
         assert st == 200 and kedah_news["total"] >= 20 and len(kedah_news["district_breakdown"]) >= 5 and ms_kn < 300
         st, trg_trend, _ = req("GET", "/api/trending?scope=state&state=Terengganu&window=7d")

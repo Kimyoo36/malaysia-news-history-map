@@ -41,6 +41,7 @@
       categories: new Set(),
       primaryOnly: false,
       foodOnly: false,
+      stateFilter: "", // "" (All 16 states) or exact state name e.g. "Kedah", "Terengganu"
       sourceType: "all", // 'all' | 'real' | 'sample'
       dateFrom: "2021-11-25",
       dateTo: "2026-11-25",
@@ -699,7 +700,9 @@
 
     if (state.mapLevel === "state") {
       if (!state.statesGeojson) return;
+      const stFilter = state.filters.stateFilter;
       geoLayer = L.geoJSON(state.statesGeojson, {
+        filter: (feature) => !stFilter || String(feature.properties.state || "") === stFilter,
         style: (feature) => {
           const stName = String(feature.properties.state || "");
           return getStateStyle(stName, false);
@@ -734,7 +737,9 @@
     }
 
     if (!state.geojson) return;
+    const stFilter = state.filters.stateFilter;
     geoLayer = L.geoJSON(state.geojson, {
+      filter: (feature) => !stFilter || String(feature.properties.state || "") === stFilter,
       style: (feature) => {
         const ref = String(feature.properties.code_state_district || "");
         const d = state.districtByRef.get(ref);
@@ -830,7 +835,10 @@
     placesLayer.clearLayers();
     if (!state.showPlacesLayer || !Array.isArray(places)) return;
 
-    places.forEach((p) => {
+    const stFilter = state.filters.stateFilter;
+    const visiblePlaces = stFilter ? places.filter((p) => p.state === stFilter) : places;
+
+    visiblePlaces.forEach((p) => {
       if (p.latitude == null || p.longitude == null) return;
       const meta = PLACE_TYPE_META[p.place_type] || PLACE_TYPE_META.tourism;
       const icon = L.divIcon({
@@ -1118,6 +1126,7 @@
     else if (state.selectedStateName) p.set("state", state.selectedStateName);
     if (state.panelTab === "places") p.set("tab", "places");
     if (state.filters.foodOnly) p.set("food", "1");
+    if (state.filters.stateFilter) p.set("filter_state", state.filters.stateFilter);
     if (state.filters.sourceType !== "all") p.set("src", state.filters.sourceType);
     if (state.filters.globalQuery.trim()) p.set("q", state.filters.globalQuery.trim());
     if (state.filters.categories.size > 0) p.set("cats", Array.from(state.filters.categories).join(","));
@@ -1144,7 +1153,57 @@
     if (state.filters.foodOnly) {
       params.food_only = "1";
     }
+    if (state.filters.stateFilter) {
+      params.state = state.filters.stateFilter;
+    }
     return params;
+  }
+
+  function populateStateFilterSelect() {
+    const sel = document.getElementById("stateFilterSelect");
+    if (!sel) return;
+    const cur = state.filters.stateFilter || "";
+    const names = state.states.map((s) => s.state).sort((a, b) => a.localeCompare(b));
+    sel.innerHTML =
+      `<option value="">All states (${names.length || 16})</option>` +
+      names.map((st) => `<option value="${escHtml(st)}">${escHtml(st)}</option>`).join("");
+    sel.value = cur;
+  }
+
+  async function applyStateFilter(stateName, options = {}) {
+    const { zoomToFit = true } = options;
+    state.filters.stateFilter = stateName || "";
+    const sel = document.getElementById("stateFilterSelect");
+    if (sel) sel.value = state.filters.stateFilter;
+
+    // Close panel if currently viewing a district/state outside the newly selected state
+    if (state.filters.stateFilter) {
+      if (state.selectedDistrictId !== null) {
+        const curDist = state.districtById.get(state.selectedDistrictId);
+        if (curDist && curDist.state !== state.filters.stateFilter) {
+          closeDistrictPanel();
+        }
+      } else if (state.selectedStateName && state.selectedStateName !== state.filters.stateFilter) {
+        closeDistrictPanel();
+      }
+    }
+
+    renderGeoJSON();
+    renderPlaceMarkers(state.allPlaces);
+    await refreshAllViews();
+    syncUrlFromState();
+
+    if (zoomToFit && map) {
+      if (state.filters.stateFilter && geoLayer && geoLayer.getBounds && geoLayer.getBounds().isValid()) {
+        map.fitBounds(geoLayer.getBounds(), { padding: [36, 36], maxZoom: 10, animate: true });
+      } else if (!state.filters.stateFilter) {
+        map.fitBounds(REGION_BOUNDS.all, { padding: [24, 24], animate: true });
+      }
+    }
+
+    if (state.filters.stateFilter) {
+      showToast(`Showing only ${state.filters.stateFilter}`);
+    }
   }
 
   async function refreshAllViews() {
@@ -1206,14 +1265,19 @@
         ? " sample"
         : "";
     const foodNote = state.filters.foodOnly ? " food" : "";
+    const stateNote = state.filters.stateFilter ? ` in ${state.filters.stateFilter}` : "";
     const qNote = state.filters.globalQuery ? ` for "${state.filters.globalQuery}"` : "";
 
     if (state.mapLevel === "state") {
-      const activeStates = state.states.filter((s) => s.news_count > 0).length;
-      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${qNote} across ${activeStates} states (Negeri)`;
+      const visibleStates = state.filters.stateFilter
+        ? state.states.filter((s) => s.state === state.filters.stateFilter && s.news_count > 0).length
+        : state.states.filter((s) => s.news_count > 0).length;
+      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${stateNote}${qNote} (${visibleStates} ${visibleStates === 1 ? "state" : "states"})`;
     } else {
-      const activeDistricts = state.districts.filter((d) => d.news_count > 0).length;
-      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${qNote} across ${activeDistricts} districts (Daerah)`;
+      const visibleDistricts = state.filters.stateFilter
+        ? state.districts.filter((d) => d.state === state.filters.stateFilter && d.news_count > 0).length
+        : state.districts.filter((d) => d.news_count > 0).length;
+      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${stateNote}${qNote} across ${visibleDistricts} ${visibleDistricts === 1 ? "district" : "districts"}`;
     }
   }
 
@@ -2488,9 +2552,11 @@
   }
 
   function clearAllFilters() {
+    const hadStateFilter = Boolean(state.filters.stateFilter);
     state.filters.categories.clear();
     state.filters.primaryOnly = false;
     state.filters.foodOnly = false;
+    state.filters.stateFilter = "";
     state.filters.sourceType = "all";
     state.filters.dateFrom = state.dateBounds.min;
     state.filters.dateTo = state.dateBounds.max;
@@ -2500,6 +2566,7 @@
 
     document.getElementById("primaryOnlyCheckbox").checked = false;
     syncFoodOnlyButton();
+    document.getElementById("stateFilterSelect").value = "";
     document.getElementById("sourceTypeSelect").value = "all";
     document.getElementById("globalSearchInput").value = "";
     document.getElementById("clearGlobalSearchBtn").classList.add("hidden");
@@ -2512,6 +2579,12 @@
     document.getElementById("sortSelect").value = "newest";
 
     renderGroupedCategoryPopover();
+    if (hadStateFilter) {
+      renderGeoJSON();
+      renderPlaceMarkers(state.allPlaces);
+      if (map) map.fitBounds(REGION_BOUNDS.all, { padding: [24, 24], animate: true });
+    }
+    syncUrlFromState();
     refreshAllViews();
     showToast("Filters cleared");
   }
@@ -2580,6 +2653,11 @@
     document.getElementById("closeLegendPanelBtn").addEventListener("click", () => {
       legendPanel.classList.add("hidden");
       legendBtn.setAttribute("aria-expanded", "false");
+    });
+
+    // State (Negeri) isolation filter
+    document.getElementById("stateFilterSelect").addEventListener("change", (e) => {
+      applyStateFilter(e.target.value, { zoomToFit: true });
     });
 
     // Source type filter
@@ -3012,6 +3090,7 @@
 
       renderGroupedCategoryPopover();
       renderFull13CategoryLegend();
+      populateStateFilterSelect();
       populateAddNewsSelects();
       renderGeoJSON();
       renderPins(state.allPins);
@@ -3020,9 +3099,16 @@
       updateImportStatusUI(statusRes);
       await loadTrendingSidebar();
 
-      // Restore shareable URL state (?map=state&state=Kedah&district=...&q=...&food=1&src=real&tab=places)
+      // Restore shareable URL state (?map=state&filter_state=Kedah&state=Kedah&district=...&q=...&food=1&src=real&tab=places)
       const urlParams = new URLSearchParams(window.location.search);
       let needsRefresh = false;
+      if (urlParams.get("filter_state") && state.stateByName.has(urlParams.get("filter_state"))) {
+        state.filters.stateFilter = urlParams.get("filter_state");
+        document.getElementById("stateFilterSelect").value = state.filters.stateFilter;
+        renderGeoJSON();
+        renderPlaceMarkers(state.allPlaces);
+        needsRefresh = true;
+      }
       if (urlParams.get("food") === "1") {
         state.filters.foodOnly = true;
         syncFoodOnlyButton();
