@@ -219,10 +219,6 @@ DISTRICT_ALIASES: Dict[str, Tuple[str, str]] = {
     "kuala lumpur": ("W.P. Kuala Lumpur", "W.P. Kuala Lumpur"),
     "putrajaya": ("W.P. Putrajaya", "W.P. Putrajaya"),
     "labuan": ("W.P. Labuan", "W.P. Labuan"),
-    "penang": ("Timur Laut", "Pulau Pinang"),
-    "pulau pinang": ("Timur Laut", "Pulau Pinang"),
-    "melaka": ("Melaka Tengah", "Melaka"),
-    "malacca": ("Melaka Tengah", "Melaka"),
     "kl": ("W.P. Kuala Lumpur", "W.P. Kuala Lumpur"),
     "pj": ("Petaling", "Selangor"),
     "jb": ("Johor Bahru", "Johor"),
@@ -230,6 +226,24 @@ DISTRICT_ALIASES: Dict[str, Tuple[str, str]] = {
     "hulu langat": ("Ulu Langat", "Selangor"),
     "hulu selangor": ("Ulu Selangor", "Selangor"),
 }
+
+# State-wide (Negeri) match patterns — used ONLY when no specific district/place is mentioned
+# so state-level news is cleanly separated from individual districts (district != state)!
+STATE_WIDE_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ("Johor", re.compile(r"\b(johor|johorean|johoreans)\b", re.I)),
+    ("Kedah", re.compile(r"\b(kedah|kedahan|kedahans)\b", re.I)),
+    ("Kelantan", re.compile(r"\b(kelantan|kelantanese)\b", re.I)),
+    ("Melaka", re.compile(r"\b(melaka|malacca|malaccan)\b", re.I)),
+    ("Negeri Sembilan", re.compile(r"\b(negeri sembilan|n\.?\s*sembilan)\b", re.I)),
+    ("Pahang", re.compile(r"\b(pahang)\b", re.I)),
+    ("Perak", re.compile(r"\b(perak|perakian)\b", re.I)),
+    ("Perlis", re.compile(r"\b(perlis)\b", re.I)),
+    ("Pulau Pinang", re.compile(r"\b(pulau pinang|penang|penangite|penangites)\b", re.I)),
+    ("Sabah", re.compile(r"\b(sabah|sabahan|sabahans)\b", re.I)),
+    ("Sarawak", re.compile(r"\b(sarawak|sarawakian|sarawakians|s['’]wak)\b", re.I)),
+    ("Selangor", re.compile(r"\b(selangor|selangorian|selangorians)\b", re.I)),
+    ("Terengganu", re.compile(r"\b(terengganu|t['’]gganu)\b", re.I)),
+]
 
 # 14-category bilingual (EN + Bahasa Melayu) weighted keyword rules: (keyword, weight)
 CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
@@ -551,6 +565,17 @@ class LocationMatcher:
         self._info_sorted: List[Dict[str, Any]] = [
             self._district_info[d.id] for d in self.districts_sorted
         ]
+        # Precompute average centroid per state for state-wide (Negeri) news
+        by_st: Dict[str, List[Dict[str, Any]]] = {}
+        for info in self._info_sorted:
+            by_st.setdefault(info["state"], []).append(info)
+        self._state_centers: Dict[str, Tuple[float, float]] = {
+            st: (
+                round(sum(x["latitude"] for x in items) / len(items), 5),
+                round(sum(x["longitude"] for x in items) / len(items), 5),
+            )
+            for st, items in by_st.items()
+        }
         self.place_patterns = []
         for pname, dname, state, lat, lon, acc in sorted(
             MALAYSIA_PLACES, key=lambda p: len(p[0]), reverse=True
@@ -624,7 +649,28 @@ class LocationMatcher:
                     "location_accuracy": "district_center",
                 }
 
-        # Tier 3: No fast local match
+        # Tier 3: No fast local district/place match
+        return None
+
+    def match_state_wide(self, title: str, summary: str) -> Optional[Dict[str, object]]:
+        """Match a state-wide (Negeri) mention when no specific district/town is named.
+        Returns district_id=None and location_accuracy='state_wide' so district != state."""
+        cleaned_sum = _strip_boilerplate(summary or "")
+        # Prefer headline state mentions first, then summary
+        for text_chunk in (title or "", cleaned_sum):
+            for st_name, pat in STATE_WIDE_PATTERNS:
+                if pat.search(text_chunk):
+                    lat, lon = self._state_centers.get(st_name, (3.139, 101.6869))
+                    return {
+                        "scope": "state",
+                        "district_id": None,
+                        "district_name": f"{st_name} (State-wide)",
+                        "state": st_name,
+                        "place_name": f"{st_name} (State-wide)",
+                        "latitude": lat,
+                        "longitude": lon,
+                        "location_accuracy": "state_wide",
+                    }
         return None
 
     def resolve_by_boundary_ref(self, boundary_ref: str) -> Optional[Dict[str, Any]]:
@@ -741,6 +787,20 @@ class LocationMatcher:
                     "method": "nominatim_pip",
                 }
 
+        # Stage 2.5: If no specific district found yet, check if article is clearly State-wide (Negeri)
+        # (Wait until after Stage 3 webpage read if URL is readable so we don't miss a specific district in body!)
+        if not allow_web_read or not article_url:
+            st_loc = self.match_state_wide(title, summary)
+            if st_loc:
+                return {
+                    "location": st_loc,
+                    "is_foreign": False,
+                    "is_malaysia": True,
+                    "foreign_reason": None,
+                    "extracted_summary": None,
+                    "method": "state_wide_match",
+                }
+
         # Stage 3: Fetch and read the actual news webpage body (great for GDELT & short RSS excerpts!)
         extracted_summary: Optional[str] = None
         if allow_web_read and article_url and article_url.startswith(("http://", "https://")):
@@ -827,6 +887,18 @@ class LocationMatcher:
                 "foreign_reason": reason or "No Malaysian context detected",
                 "extracted_summary": None,
                 "method": "non_malaysia_filtered",
+            }
+
+        # Stage 4: State-wide (Negeri) fallback after checking full article body for any specific district
+        st_loc_final = self.match_state_wide(title, extracted_summary or summary)
+        if st_loc_final:
+            return {
+                "location": st_loc_final,
+                "is_foreign": False,
+                "is_malaysia": True,
+                "foreign_reason": None,
+                "extracted_summary": extracted_summary,
+                "method": "state_wide_match",
             }
 
         return {
@@ -1141,7 +1213,7 @@ _POLITICS_HEADLINE_RE = re.compile(
     r"election|elections|by-election|polls|pilihan raya|pru\d*|prn\d*|prk\d*|constituency|kerusi parlimen|kerusi dun|manifesto|ballot|voters|pengundi|"
     r"umno|pkr\b|dap\b|pas\b|bersatu|amanah|muda\b|mca\b|mic\b|warisan|gps\b|grs\b|star\b\s+sabah|upko|pbs\b|pbb\b|supp\b|prs\b|pdp\b|"
     r"pakatan harapan|perikatan nasional|barisan nasional|ph-bn|bn-ph|pn\b|coalition|gabungan parti|pembangkang|opposition|parti politik|party polls|party elections|"
-    r"cabinet|kabinet|minister|menteri|prime minister|perdana menteri|deputy prime minister|timbalan perdana menteri|pm\b|dpm\b|"
+    r"cabinet|kabinet|minister|menteri|prime minister|perdana menteri|deputy prime minister|timbalan perdana menteri|pm\b|pmx\b|dpm\b|"
     r"menteri besar|mb\b|chief minister|ketua menteri|cm\b|premier\b|exco\b|speaker\b|motion of confidence|no-confidence|"
     r"anwar ibrahim|anwar\b|zahid hamidi|zahid\b|muhyiddin|hadi awang|mahathir|najib razak|najib\b|rafizi|anthony loke|hannah yeoh|hajiji|sanusi|abang johari|abg johari|abang jo|chow kon yeow|amirudin|onn hafiz|bung moktar|shafie apdal|khairy|syed saddiq|azmin|lim guan eng|mat sabu|tok mat|tony pua|"
     r"independent candidate|calon bebas|federal government|state government|kerajaan negeri|kerajaan persekutuan|kerajaan madani|madani government|putrajaya told|putrajaya urged|wisma putra"

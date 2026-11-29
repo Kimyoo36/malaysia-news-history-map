@@ -432,6 +432,7 @@ def auto_detect_needs_location_queue(
             loc = res["location"]
             if loc:
                 item.district_id = loc["district_id"]
+                item.state_name = loc["state"]
                 item.place_name = loc["place_name"]
                 item.latitude = loc["latitude"]
                 item.longitude = loc["longitude"]
