@@ -91,8 +91,10 @@ class News(Base):
         nullable=False,
         index=True,
     )
-    # Nullable only when status == 'needs_location'
+    # Nullable when status == 'needs_location'/'rejected' OR when assigned as state-wide news
     district_id = Column(Integer, ForeignKey("districts.id", ondelete="RESTRICT"), nullable=True, index=True)
+    # Canonical state name (populated for BOTH district-level and state-wide news)
+    state_name = Column(String(80), nullable=True, index=True)
     place_name = Column(String(200), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)

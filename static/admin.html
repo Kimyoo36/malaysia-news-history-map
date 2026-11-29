@@ -434,7 +434,7 @@
               </th>
               <th>News Article</th>
               <th>Category &amp; Source</th>
-              <th>Assign Location (District &amp; Place)</th>
+              <th>Assign To (District or State)</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -521,6 +521,7 @@
       let categories = [];
       let groups = [];
       let districtOptionsHtml = "";
+      let stateOptionsHtml = "";
 
       const tableState = {
         sort: "date_desc",
@@ -639,7 +640,12 @@
                   </td>
                   <td>
                     <div class="assign-cell">
+                      <select class="t-scope-select" aria-label="Assignment level" style="font-weight:700;background:#eef6fa;border-color:#93c5fd">
+                        <option value="district">District (Daerah) — District + State</option>
+                        <option value="state">State (Negeri) — State-wide only</option>
+                      </select>
                       <select class="t-dist-select" aria-label="District">${districtOptionsHtml}</select>
+                      <select class="t-state-select" aria-label="State" style="display:none">${stateOptionsHtml}</select>
                       <input type="text" class="t-place-input" placeholder="Optional exact place name..." />
                     </div>
                   </td>
@@ -654,23 +660,43 @@
             })
             .join("");
 
+          tbody.querySelectorAll(".t-scope-select").forEach((sel) => {
+            sel.addEventListener("change", () => {
+              const tr = sel.closest("tr");
+              const isState = sel.value === "state";
+              tr.querySelector(".t-dist-select").style.display = isState ? "none" : "";
+              tr.querySelector(".t-state-select").style.display = isState ? "" : "none";
+              tr.querySelector(".t-place-input").placeholder = isState
+                ? "Optional state-wide label (e.g. Statewide Kedah)..."
+                : "Optional exact place name...";
+            });
+          });
+
           tbody.querySelectorAll("[data-accept-id]").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const id = btn.dataset.acceptId;
               const tr = btn.closest("tr");
-              const district_id = Number(tr.querySelector(".t-dist-select").value);
+              const scope = tr.querySelector(".t-scope-select").value;
               const place_name = tr.querySelector(".t-place-input").value.trim();
+              const payload =
+                scope === "state"
+                  ? { scope: "state", state: tr.querySelector(".t-state-select").value, place_name }
+                  : { scope: "district", district_id: Number(tr.querySelector(".t-dist-select").value), place_name };
               btn.disabled = true;
               btn.textContent = "Accepting…";
               try {
                 const r = await fetch(`/api/admin/news/${id}/accept`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ district_id, place_name }),
+                  body: JSON.stringify(payload),
                 });
                 const data = await r.json();
                 if (!r.ok) throw new Error(data.error || "Failed to accept");
-                showBanner(`Accepted & published "${data.item.title}" to ${data.item.district_name}, ${data.item.state}!`);
+                const locLabel =
+                  data.item.scope_level === "state"
+                    ? `${data.item.state} (State-wide — visible in State view)`
+                    : `${data.item.district_name}, ${data.item.state} (visible in District + State views)`;
+                showBanner(`Accepted & published "${data.item.title}" to ${locLabel}!`);
                 await loadAll();
               } catch (err) {
                 showBanner(err.message, "err");
@@ -731,6 +757,10 @@
         groups = catRes.groups || [];
         districtOptionsHtml = districts
           .map((d) => `<option value="${d.id}">${esc(d.state)} — ${esc(d.name)}</option>`)
+          .join("");
+        const uniqueStates = Array.from(new Set(districts.map((d) => d.state))).sort((a, b) => a.localeCompare(b));
+        stateOptionsHtml = uniqueStates
+          .map((st) => `<option value="${esc(st)}">${esc(st)} (State-wide)</option>`)
           .join("");
         const catColorMap = Object.fromEntries(categories.map((c) => [c.name, c.color]));
 

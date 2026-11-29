@@ -347,9 +347,46 @@ def run_tests():
         assert st == 200 and kedah_news["total"] >= 20 and len(kedah_news["district_breakdown"]) >= 5 and ms_kn < 300
         st, trg_trend, _ = req("GET", "/api/trending?scope=state&state=Terengganu&window=7d")
         assert st == 200 and trg_trend["scope"] == "state" and trg_trend["state"] == "Terengganu"
+
+        # Verify Admin State-wide vs District assignment rule:
+        # State-wide article appears in State (Terengganu) news, NOT inside individual Terengganu districts!
+        st_before, trg_before, _ = req("GET", "/api/states/Terengganu/news")
+        kt_dist = next(d for d in dists_res["districts"] if d["name"] == "Kuala Terengganu")
+        st_kt_b, kt_before, _ = req("GET", f"/api/districts/{kt_dist['id']}/news")
+        assert st_before == 200 and st_kt_b == 200
+
+        st_cr_sw, sw_created, _ = req("POST", "/api/news", {
+            "title": "Terengganu launches statewide coastal tourism and batik heritage trail",
+            "summary": "A new Terengganu statewide heritage trail links coastal craft villages and culinary hubs.",
+            "published_date": "2026-11-28",
+            "primary_category": "Tourism & Heritage",
+            "allow_needs_location": True,
+            "source_name": "Malaysia Travel Desk",
+            "article_url": "https://example.com/terengganu-statewide-test-88888",
+        })
+        assert st_cr_sw == 201
+        sw_id = sw_created["item"]["id"]
+        try:
+            st_acc, acc_res, _ = req("POST", f"/api/admin/news/{sw_id}/accept", {
+                "scope": "state",
+                "state": "Terengganu",
+                "place_name": "Terengganu Statewide",
+            }, extra_headers=admin_hdr)
+            assert st_acc == 200 and acc_res["item"]["scope_level"] == "state" and acc_res["item"]["district_id"] is None
+
+            _, trg_after, _ = req("GET", "/api/states/Terengganu/news")
+            _, kt_after, _ = req("GET", f"/api/districts/{kt_dist['id']}/news")
+            assert trg_after["total"] == trg_before["total"] + 1, "State-wide news MUST appear in State view"
+            assert trg_after["statewide_count"] == trg_before["statewide_count"] + 1
+            assert kt_after["total"] == kt_before["total"], "State-wide news must NOT appear in individual districts"
+        finally:
+            with get_session() as session:
+                obj = session.get(News, sw_id)
+                if obj:
+                    session.delete(obj)
+
         print(
-            f"[PASS] 9. Dual Map (Daerah + Negeri): 16 DOSM state polygons, Kedah ({kedah['news_count']}), "
-            f"Terengganu ({terengganu['news_count']}), state news & state trending verified ({ms_states:.1f}ms)."
+            f"[PASS] 9. Dual Map (Daerah + Negeri) & Admin State-vs-District scope rule verified ({ms_states:.1f}ms)."
         )
 
         # 10. Top Places (Tourism, Food & Culture), Researcher Timeline & CSV/JSON Export + BM Classifier

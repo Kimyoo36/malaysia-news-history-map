@@ -288,6 +288,7 @@ def run_live_import(
                                 published_date=pub_date,
                                 primary_category_id=primary_cat_id,
                                 district_id=loc["district_id"],
+                                state_name=loc["state"],
                                 place_name=loc["place_name"],
                                 latitude=loc["latitude"],
                                 longitude=loc["longitude"],

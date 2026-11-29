@@ -129,6 +129,9 @@ def _serialize_news(
         for tl in (item.tag_links or [])
         if tl.category is not None
     ]
+    resolved_state = item.district.state if item.district else (item.state_name or "")
+    resolved_district = item.district.name if item.district else (f"{resolved_state} (State-wide)" if resolved_state else "")
+    scope_level = "district" if item.district_id is not None else ("state" if resolved_state else "unassigned")
     return {
         "id": item.id,
         "title": item.title,
@@ -142,8 +145,9 @@ def _serialize_news(
         "category_group": pcat.group.name if (pcat and pcat.group) else "",
         "tags": tags,
         "district_id": item.district_id,
-        "district_name": item.district.name if item.district else "",
-        "state": item.district.state if item.district else "",
+        "district_name": resolved_district,
+        "state": resolved_state,
+        "scope_level": scope_level,
         "place_name": item.place_name or "",
         "latitude": item.latitude,
         "longitude": item.longitude,
@@ -167,10 +171,13 @@ def _serialize_news(
 def _serialize_pin(item: News) -> Dict[str, Any]:
     now = utcnow()
     pcat = item.primary_category
+    resolved_state = item.district.state if item.district else (item.state_name or "")
     return {
         "id": item.id,
         "title": item.title,
         "district_id": item.district_id,
+        "state": resolved_state,
+        "scope_level": "district" if item.district_id is not None else ("state" if resolved_state else "unassigned"),
         "category_id": item.primary_category_id,
         "category_name": pcat.name if pcat else "",
         "category_color": pcat.color if pcat else "#4B5563",
@@ -259,10 +266,18 @@ def _query_filtered_news(
     )
 
     if district_id is not None:
+        # District strictly shows ONLY its own district news
         stmt = stmt.where(News.district_id == district_id)
     elif state_name:
-        state_dids = select(District.id).where(func.lower(District.state) == state_name.strip().lower())
-        stmt = stmt.where(News.district_id.in_(state_dids))
+        # State shows BOTH its own state-wide news (district_id IS NULL) AND all district news in that state
+        st_low = state_name.strip().lower()
+        state_dids = select(District.id).where(func.lower(District.state) == st_low)
+        stmt = stmt.where(
+            or_(
+                News.district_id.in_(state_dids),
+                func.lower(News.state_name) == st_low,
+            )
+        )
 
     if category_ids is not None:
         if len(category_ids) == 0:
@@ -469,7 +484,11 @@ def _get_import_status_payload(session: Session, include_coverage: bool = False)
             for r in rows
             if r.primary_category and r.primary_category.group
         )
-        by_state = Counter(r.district.state for r in rows if r.district)
+        by_state = Counter(
+            (r.district.state if r.district else r.state_name)
+            for r in rows
+            if (r.district or r.state_name)
+        )
         by_district = Counter(r.district_id for r in rows if r.district_id)
         by_year = Counter(str(r.published_date.year) for r in rows)
         by_acc = Counter(r.location_accuracy or "exact" for r in rows)
@@ -839,14 +858,18 @@ class StatesHandler(BaseAPIHandler):
 
             counts_by_district: Dict[int, int] = {}
             counts_by_state: Dict[str, int] = {}
+            statewide_by_state: Dict[str, int] = {}
             cat_counts_by_state: Dict[str, Counter] = {}
             cat_meta: Dict[int, Category] = {}
 
             for item, _, _ in matched:
-                if item.district_id is None or not item.district:
+                st_name = item.district.state if item.district else (item.state_name or "")
+                if not st_name:
                     continue
-                st_name = item.district.state
-                counts_by_district[item.district_id] = counts_by_district.get(item.district_id, 0) + 1
+                if item.district_id is not None:
+                    counts_by_district[item.district_id] = counts_by_district.get(item.district_id, 0) + 1
+                else:
+                    statewide_by_state[st_name] = statewide_by_state.get(st_name, 0) + 1
                 counts_by_state[st_name] = counts_by_state.get(st_name, 0) + 1
                 cat_counts_by_state.setdefault(st_name, Counter())[item.primary_category_id] += 1
                 if item.primary_category:
@@ -914,6 +937,7 @@ class StatesHandler(BaseAPIHandler):
                     "district_count": len(st_districts),
                     "active_district_count": sum(1 for d in st_districts if counts_by_district.get(d.id, 0) > 0),
                     "news_count": counts_by_state.get(st_name, 0),
+                    "statewide_count": statewide_by_state.get(st_name, 0),
                     "top_category": top_cat_payload,
                     "latitude": round(avg_lat, 5),
                     "longitude": round(avg_lon, 5),
@@ -1322,12 +1346,15 @@ class StateNewsHandler(BaseAPIHandler):
                 cat_counts: Counter = Counter()
                 cat_objs: Dict[int, Category] = {}
                 dist_counts: Counter = Counter()
+                statewide_count = 0
                 for item, _, _ in matched:
                     cat_counts[item.primary_category_id] += 1
                     if item.primary_category:
                         cat_objs[item.primary_category_id] = item.primary_category
                     if item.district_id is not None:
                         dist_counts[item.district_id] += 1
+                    else:
+                        statewide_count += 1
 
                 total_m = len(matched)
                 breakdown = []
@@ -1373,6 +1400,7 @@ class StateNewsHandler(BaseAPIHandler):
                     "weather": weather,
                     "category_breakdown": breakdown,
                     "district_breakdown": dist_breakdown,
+                    "statewide_count": statewide_count,
                     "items": [
                         _serialize_news(item, terms, recent_views.get(item.id))
                         for item, terms, _ in page
@@ -1924,6 +1952,9 @@ class AdminClassifyNewsHandler(BaseAPIHandler):
 
 
 class AdminAssignLocationHandler(BaseAPIHandler):
+    """Assign a rejected/unlocated article either to a specific District (appears in that District + its State)
+    OR directly to a State/Negeri (state-wide news: appears in that State, NOT inside individual districts)."""
+
     def post(self, news_id_str: str):
         if not self.require_admin():
             return
@@ -1932,10 +1963,15 @@ class AdminAssignLocationHandler(BaseAPIHandler):
             return
         try:
             body = self.read_json_body()
-            district_id = int(body.get("district_id"))
-        except (ValidationError, TypeError, ValueError):
-            self.write_json({"error": "Valid integer district_id is required."}, status_code=400)
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
             return
+
+        scope = str(body.get("scope") or "").strip().lower()
+        raw_state = str(body.get("state") or body.get("state_name") or "").strip()
+        raw_dist_id = body.get("district_id")
+        if not scope:
+            scope = "state" if (raw_state and not raw_dist_id) else "district"
 
         with get_session() as session:
             item = session.execute(
@@ -1951,31 +1987,65 @@ class AdminAssignLocationHandler(BaseAPIHandler):
                 self.write_json({"error": "News item not found."}, status_code=404)
                 return
 
-            district = session.get(District, district_id)
-            if not district:
-                self.write_json({"error": "District not found."}, status_code=404)
-                return
-
             place_name = str(body.get("place_name") or "").strip()
             raw_lat = body.get("latitude")
             raw_lon = body.get("longitude")
-            if raw_lat is not None and raw_lon is not None and str(raw_lat).strip() != "":
-                item.latitude = float(raw_lat)
-                item.longitude = float(raw_lon)
-                item.location_accuracy = body.get("location_accuracy") or "exact"
-                item.place_name = place_name or f"{district.name}, {district.state}"
-            else:
-                item.latitude = district.latitude
-                item.longitude = district.longitude
-                item.location_accuracy = "district_center"
-                item.place_name = place_name or f"{district.name}, {district.state}"
-
             now = utcnow()
-            item.district_id = district.id
-            item.district = district
-            item.status = "published"
-            item.created_at = now
-            item.updated_at = now
+
+            if scope == "state":
+                if not raw_state:
+                    self.write_json({"error": "Valid Malaysian state name is required for state-level assignment."}, status_code=400)
+                    return
+                st_districts = session.execute(
+                    select(District).where(func.lower(District.state) == raw_state.lower())
+                ).scalars().all()
+                if not st_districts:
+                    self.write_json({"error": f"State not found: {raw_state}"}, status_code=404)
+                    return
+                canonical_state = st_districts[0].state
+                item.district_id = None
+                item.district = None
+                item.state_name = canonical_state
+                if raw_lat is not None and raw_lon is not None and str(raw_lat).strip() != "":
+                    item.latitude = float(raw_lat)
+                    item.longitude = float(raw_lon)
+                else:
+                    item.latitude = round(sum(d.latitude for d in st_districts) / len(st_districts), 5)
+                    item.longitude = round(sum(d.longitude for d in st_districts) / len(st_districts), 5)
+                item.location_accuracy = "state_wide"
+                item.place_name = place_name or f"{canonical_state} (State-wide)"
+                item.status = "published"
+                item.created_at = now
+                item.updated_at = now
+            else:
+                try:
+                    district_id = int(raw_dist_id)
+                except (TypeError, ValueError):
+                    self.write_json({"error": "Valid integer district_id is required."}, status_code=400)
+                    return
+                district = session.get(District, district_id)
+                if not district:
+                    self.write_json({"error": "District not found."}, status_code=404)
+                    return
+
+                if raw_lat is not None and raw_lon is not None and str(raw_lat).strip() != "":
+                    item.latitude = float(raw_lat)
+                    item.longitude = float(raw_lon)
+                    item.location_accuracy = body.get("location_accuracy") or "exact"
+                    item.place_name = place_name or f"{district.name}, {district.state}"
+                else:
+                    item.latitude = district.latitude
+                    item.longitude = district.longitude
+                    item.location_accuracy = "district_center"
+                    item.place_name = place_name or f"{district.name}, {district.state}"
+
+                item.district_id = district.id
+                item.district = district
+                item.state_name = district.state
+                item.status = "published"
+                item.created_at = now
+                item.updated_at = now
+
             session.flush()
             serialized = _serialize_news(item)
 

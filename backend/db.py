@@ -82,10 +82,28 @@ def _ensure_column_migrations() -> None:
             }
             if "image_url" not in cols:
                 conn.execute(text("ALTER TABLE news ADD COLUMN image_url VARCHAR(1000);"))
+            if "state_name" not in cols:
+                conn.execute(text("ALTER TABLE news ADD COLUMN state_name VARCHAR(80);"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_news_state_name ON news (state_name);"))
+            conn.execute(text("""
+                UPDATE news
+                SET state_name = (SELECT state FROM districts WHERE districts.id = news.district_id)
+                WHERE district_id IS NOT NULL AND (state_name IS NULL OR state_name = '');
+            """))
         else:
             conn.execute(
                 text("ALTER TABLE news ADD COLUMN IF NOT EXISTS image_url VARCHAR(1000);")
             )
+            conn.execute(
+                text("ALTER TABLE news ADD COLUMN IF NOT EXISTS state_name VARCHAR(80);")
+            )
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_news_state_name ON news (state_name);"))
+            conn.execute(text("""
+                UPDATE news
+                SET state_name = d.state
+                FROM districts d
+                WHERE news.district_id = d.id AND (news.state_name IS NULL OR news.state_name = '');
+            """))
 
 
 def init_db() -> None:

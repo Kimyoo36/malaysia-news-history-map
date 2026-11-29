@@ -15,7 +15,7 @@ from backend.config import (
 )
 from backend.models import Category, District, News, NewsTag, utcnow
 
-VALID_ACCURACIES = {"exact", "place", "district_center"}
+VALID_ACCURACIES = {"exact", "place", "district_center", "state_wide"}
 VALID_STATUSES = {"published", "needs_location", "rejected"}
 
 
@@ -274,6 +274,42 @@ def validate_and_build_news(
     created_at = data.get("created_at") or utcnow()
 
     if district is None:
+        # Allow explicit state-wide news assignment (appears in State view, not inside individual districts)
+        requested_scope = str(data.get("scope") or "").strip().lower()
+        raw_state = str(data.get("state") or data.get("state_name") or "").strip()
+        if raw_state and (requested_scope == "state" or str(data.get("location_accuracy") or "").lower() == "state_wide"):
+            st_districts = session.execute(
+                select(District).where(func.lower(District.state) == raw_state.lower())
+            ).scalars().all()
+            if not st_districts:
+                raise ValidationError(f"Unknown Malaysian state: '{raw_state}'")
+            canonical_state = st_districts[0].state
+            st_lat = round(sum(d.latitude for d in st_districts) / len(st_districts), 5)
+            st_lon = round(sum(d.longitude for d in st_districts) / len(st_districts), 5)
+            news = News(
+                title=title,
+                summary=summary,
+                published_date=published_date,
+                primary_category_id=primary_cat.id,
+                district_id=None,
+                state_name=canonical_state,
+                place_name=place_name or f"{canonical_state} (State-wide)",
+                latitude=st_lat,
+                longitude=st_lon,
+                location_accuracy="state_wide",
+                source_name=source_name,
+                article_url=article_url,
+                image_url=image_url,
+                view_count=0,
+                is_sample=is_sample,
+                classification_confidence=confidence,
+                status=requested_status if requested_status != "needs_location" else "published",
+                created_at=created_at,
+                updated_at=created_at,
+            )
+            news.tag_links = [NewsTag(category_id=c.id) for c in secondary_cats]
+            return news
+
         if allow_needs_location or requested_status == "needs_location":
             news = News(
                 title=title,
@@ -281,6 +317,7 @@ def validate_and_build_news(
                 published_date=published_date,
                 primary_category_id=primary_cat.id,
                 district_id=None,
+                state_name=None,
                 place_name=place_name or None,
                 latitude=None,
                 longitude=None,
@@ -297,7 +334,7 @@ def validate_and_build_news(
             )
             news.tag_links = [NewsTag(category_id=c.id) for c in secondary_cats]
             return news
-        raise ValidationError("A clear location with district (or district_id) is required.")
+        raise ValidationError("A clear location with district (or district_id) or state is required.")
 
     if has_coords:
         try:
@@ -336,6 +373,7 @@ def validate_and_build_news(
         published_date=published_date,
         primary_category_id=primary_cat.id,
         district_id=district.id,
+        state_name=district.state,
         place_name=place_name,
         latitude=latitude,
         longitude=longitude,

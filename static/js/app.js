@@ -808,7 +808,7 @@
     );
 
     marker.on("click", () => {
-      focusNewsItem(item.id, item.district_id, item.latitude, item.longitude, { openCard: true });
+      focusNewsItem(item.id, item.district_id, item.latitude, item.longitude, { openCard: true, stateName: item.state });
     });
 
     return marker;
@@ -1572,24 +1572,30 @@
     syncUrlFromState();
   }
 
-  function renderStateDistrictChips(districtBreakdown, stateName) {
+  function renderStateDistrictChips(districtBreakdown, stateName, statewideCount = 0) {
     const box = document.getElementById("stateDistrictsBox");
     const chipsEl = document.getElementById("stateDistrictChips");
-    if (!districtBreakdown || !districtBreakdown.length) {
+    if ((!districtBreakdown || !districtBreakdown.length) && !statewideCount) {
       box.classList.add("hidden");
       return;
     }
     box.classList.remove("hidden");
-    chipsEl.innerHTML = districtBreakdown
-      .map(
-        (d) => `
+    const swChip =
+      statewideCount > 0
+        ? `<span class="state-district-chip" style="background:var(--accent-soft);border-color:var(--accent);cursor:default" title="State-wide articles assigned directly to ${escHtml(stateName)} (not tied to a single district)"><span>State-wide</span><span class="state-district-chip-cnt">${statewideCount}</span></span>`
+        : "";
+    chipsEl.innerHTML =
+      swChip +
+      (districtBreakdown || [])
+        .map(
+          (d) => `
           <button type="button" class="state-district-chip" data-drill-district="${d.id}" title="Switch to Districts map & open ${escHtml(d.name)}">
             <span>${escHtml(d.name)}</span>
             <span class="state-district-chip-cnt">${d.count}</span>
           </button>
         `
-      )
-      .join("");
+        )
+        .join("");
 
     chipsEl.querySelectorAll("[data-drill-district]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1626,7 +1632,7 @@
         state.districtNews = res.items;
         document.getElementById("districtPanelScroll").scrollTop = 0;
         renderDistrictCategoryBreakdown(res.category_breakdown || []);
-        renderStateDistrictChips(res.district_breakdown || [], stName);
+        renderStateDistrictChips(res.district_breakdown || [], stName, res.statewide_count || 0);
       } else {
         const existingIds = new Set(state.districtNews.map((n) => n.id));
         res.items.forEach((item) => {
@@ -1923,7 +1929,9 @@
         const newBadge = item.is_new ? `<span class="badge-new">New</span>` : "";
         const sampleBadge = item.is_sample ? `<span class="badge-sample">Sample</span>` : "";
         const approxBadge =
-          item.location_accuracy === "district_center"
+          item.location_accuracy === "state_wide"
+            ? `<span class="approx-loc-note" style="background:var(--accent-soft);color:var(--accent-soft-text)">State-wide</span>`
+            : item.location_accuracy === "district_center"
             ? `<span class="approx-loc-note">Approximate location</span>`
             : "";
 
@@ -2196,7 +2204,7 @@
       mostReadList.innerHTML = data.most_read
         .map(
           (item, idx) => `
-          <li class="trending-item" data-trend-news="${item.id}" data-trend-district="${item.district_id}" data-lat="${item.latitude}" data-lon="${item.longitude}">
+          <li class="trending-item" data-trend-news="${item.id}" data-trend-district="${item.district_id ?? ""}" data-trend-state="${escHtml(item.state || "")}" data-lat="${item.latitude}" data-lon="${item.longitude}">
             <span class="trending-rank">${idx + 1}</span>
             ${
               item.image_url
@@ -2221,10 +2229,10 @@
           closeMobileTrendingDrawer();
           focusNewsItem(
             Number(el.dataset.trendNews),
-            Number(el.dataset.trendDistrict),
+            el.dataset.trendDistrict ? Number(el.dataset.trendDistrict) : null,
             Number(el.dataset.lat),
             Number(el.dataset.lon),
-            { openCard: true }
+            { openCard: true, stateName: el.dataset.trendState || null }
           );
         });
       });
@@ -2468,17 +2476,27 @@
   // --------------------------------------------------------------------------
   async function focusNewsItem(newsId, districtId, lat, lon, options = {}) {
     state.selectedNewsId = newsId;
-    const dObj = state.districtById.get(districtId);
-    if (state.mapLevel === "state" && dObj && dObj.state) {
-      if (state.selectedStateName !== dObj.state) {
-        await selectState(dObj.state, {
+    const validDistId = districtId && !Number.isNaN(Number(districtId)) ? Number(districtId) : null;
+    const dObj = validDistId ? state.districtById.get(validDistId) : null;
+    const targetState = options.stateName || (dObj && dObj.state) || null;
+
+    if (!validDistId && targetState) {
+      // State-wide news item (no single district) -> open in States (Negeri) view
+      await selectState(targetState, {
+        zoomToState: false,
+        targetNewsId: newsId,
+        preserveSearch: false,
+      });
+    } else if (state.mapLevel === "state" && targetState) {
+      if (state.selectedStateName !== targetState) {
+        await selectState(targetState, {
           zoomToState: false,
           targetNewsId: newsId,
           preserveSearch: false,
         });
       }
-    } else {
-      await selectDistrict(districtId, {
+    } else if (validDistId) {
+      await selectDistrict(validDistId, {
         zoomToDistrict: false,
         targetNewsId: newsId,
         preserveDistrictSearch: false,
