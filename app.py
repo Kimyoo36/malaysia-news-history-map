@@ -27,13 +27,10 @@ def ensure_initialized() -> None:
     init_db()
     with get_session() as session:
         district_count = session.execute(select(func.count(District.id))).scalar_one()
-        news_count = session.execute(
-            select(func.count(News.id)).where(News.status == "published")
-        ).scalar_one()
         places_count = session.execute(select(func.count(Place.id))).scalar_one()
-    if district_count == 0 or news_count < 1000:
-        print("Ensuring initial 1,000+ database seed...")
-        seed_database()
+    if district_count == 0:
+        print("Initializing districts, category groups, and categories (real-only mode)...")
+        seed_database(seed_samples=False)
     if places_count == 0:
         seed_places()
 

@@ -76,6 +76,30 @@ LIVE_IMPORT_SOURCES = [
         "url": "https://www.malaymail.com/feed/rss/life",
     },
     {
+        "name": "Malay Mail (Money RSS)",
+        "type": "rss",
+        "source_name": "Malay Mail Money",
+        "url": "https://www.malaymail.com/feed/rss/money",
+    },
+    {
+        "name": "Malay Mail (Sports RSS)",
+        "type": "rss",
+        "source_name": "Malay Mail Sports",
+        "url": "https://www.malaymail.com/feed/rss/sports",
+    },
+    {
+        "name": "Malay Mail (Showbiz RSS)",
+        "type": "rss",
+        "source_name": "Malay Mail Showbiz",
+        "url": "https://www.malaymail.com/feed/rss/showbiz",
+    },
+    {
+        "name": "Malay Mail (Tech RSS)",
+        "type": "rss",
+        "source_name": "Malay Mail Tech",
+        "url": "https://www.malaymail.com/feed/rss/tech-gadgets",
+    },
+    {
         "name": "Free Malaysia Today (Nation RSS)",
         "type": "rss",
         "source_name": "Free Malaysia Today",

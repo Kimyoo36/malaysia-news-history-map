@@ -38,8 +38,13 @@ def print_stats():
         for r in published
         if r.primary_category and r.primary_category.group
     )
-    by_state = Counter(r.district.state for r in published if r.district)
+    by_state = Counter(
+        (r.district.state if r.district else r.state_name)
+        for r in published
+        if (r.district or r.state_name)
+    )
     by_district = Counter((r.district.state, r.district.name) for r in published if r.district)
+    state_wide_cnt = sum(1 for r in published if r.district_id is None and r.state_name)
     by_year = Counter(r.published_date.year for r in published)
 
     food_districts = {
@@ -51,7 +56,7 @@ def print_stats():
     group_bc_total = by_group.get("Food and lifestyle", 0) + by_group.get("Entertainment and features", 0)
 
     print("=== Malaysia News History Map v3 — Database Coverage ===")
-    print(f"Total Published: {len(published)} (Real: {real_cnt}, Sample: {sample_cnt})")
+    print(f"Total Published: {len(published)} (Real: {real_cnt}, Sample: {sample_cnt}, District: {len(published) - state_wide_cnt}, State-wide: {state_wide_cnt})")
     print(f"Needs Location Queue: {len(needs_loc)} | Low-Confidence Review: {len(low_conf)}")
     print(f"States & Territories: {len(by_state)} / 16 (min/state: {min(by_state.values()) if by_state else 0}, target >= 20)")
     print(f"Districts >= 5 items: {districts_5plus} (target >= 60)")

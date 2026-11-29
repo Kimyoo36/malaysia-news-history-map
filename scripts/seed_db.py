@@ -425,7 +425,7 @@ def _select_target_districts(districts: List[District]) -> Tuple[List[District],
     return selected, by_state
 
 
-def seed_database(target_total: int = 1170, force_activity: bool = False) -> None:
+def seed_database(target_total: int = 1170, force_activity: bool = False, seed_samples: bool = False) -> None:
     init_db()
     if not GEOJSON_PATH.exists():
         raise FileNotFoundError(
@@ -497,7 +497,7 @@ def seed_database(target_total: int = 1170, force_activity: bool = False) -> Non
         ).scalar_one()
 
         added_news = 0
-        if existing_published < target_total:
+        if seed_samples and existing_published < target_total:
             rng = random.Random(20261125)
             min_date, max_date = get_rolling_5yr_window()
             total_days = (max_date - min_date).days
@@ -646,71 +646,72 @@ def seed_database(target_total: int = 1170, force_activity: bool = False) -> Non
                 existing_urls.add(nl["article_url"])
             session.flush()
 
-        # 4b. Guarantee any newly added category (e.g. Tourism & Heritage) reaches >= 60 items
-        existing_urls_cat = set(session.execute(select(News.article_url)).scalars().all())
-        selected_districts_cat, _ = _select_target_districts(all_districts)
-        min_d_cat, max_d_cat = get_rolling_5yr_window()
-        total_days_cat = (max_d_cat - min_d_cat).days
-        now_cat = utcnow()
-        rng_cat = random.Random(20261127)
-        for cat in cat_list:
-            c_cnt = session.execute(
-                select(func.count(News.id)).where(
-                    News.status == "published",
-                    News.primary_category_id == cat.id,
-                )
-            ).scalar_one()
-            if c_cnt < 60 and cat.name in CATEGORY_TEMPLATES:
-                templates = CATEGORY_TEMPLATES[cat.name]
-                need = 60 - c_cnt
-                for seq in range(need):
-                    dist = selected_districts_cat[seq % len(selected_districts_cat)]
-                    tpl_title, tpl_summary, place_types, sec_tag_names = templates[seq % len(templates)]
-                    pub_date = min_d_cat + timedelta(days=rng_cat.randint(0, max(1, total_days_cat)))
-                    if seq < 8:
-                        pub_date = max_d_cat - timedelta(days=rng_cat.randint(0, 1))
-                        created_at = now_cat - timedelta(minutes=rng_cat.randint(10, 600))
-                    else:
-                        created_at = now_cat - timedelta(days=rng_cat.randint(1, 45))
-                    place_label = place_types[rng_cat.randrange(len(place_types))]
-                    place_name = f"{place_label}, {dist.name}"
-                    lat = round(dist.latitude + rng_cat.uniform(-0.02, 0.02), 5)
-                    lon = round(dist.longitude + rng_cat.uniform(-0.02, 0.02), 5)
-                    sample_url = f"sample://malaysia-news/v4/{dist.boundary_ref}/{cat.id}/{seq + 1}"
-                    if sample_url in existing_urls_cat:
-                        continue
-                    item = News(
-                        title=tpl_title.format(district=dist.name, state=dist.state, place=place_name)[:300],
-                        summary=tpl_summary.format(district=dist.name, state=dist.state, place=place_name),
-                        published_date=pub_date,
-                        primary_category_id=cat.id,
-                        district_id=dist.id,
-                        place_name=place_name,
-                        latitude=lat,
-                        longitude=lon,
-                        location_accuracy="place",
-                        source_name=SOURCES[seq % len(SOURCES)],
-                        article_url=sample_url,
-                        view_count=0,
-                        is_sample=True,
-                        classification_confidence=round(rng_cat.uniform(0.82, 0.96), 2),
-                        status="published",
-                        created_at=created_at,
-                        updated_at=created_at,
+        # 4b. Guarantee any newly added category reaches >= 60 items (only when seed_samples=True)
+        if seed_samples:
+            existing_urls_cat = set(session.execute(select(News.article_url)).scalars().all())
+            selected_districts_cat, _ = _select_target_districts(all_districts)
+            min_d_cat, max_d_cat = get_rolling_5yr_window()
+            total_days_cat = (max_d_cat - min_d_cat).days
+            now_cat = utcnow()
+            rng_cat = random.Random(20261127)
+            for cat in cat_list:
+                c_cnt = session.execute(
+                    select(func.count(News.id)).where(
+                        News.status == "published",
+                        News.primary_category_id == cat.id,
                     )
-                    item.tag_links = [
-                        NewsTag(category_id=existing_cats[tn].id)
-                        for tn in sec_tag_names[:2]
-                        if tn in existing_cats and existing_cats[tn].id != cat.id
-                    ]
-                    session.add(item)
-                    existing_urls_cat.add(sample_url)
-                    added_news += 1
-                session.flush()
+                ).scalar_one()
+                if c_cnt < 60 and cat.name in CATEGORY_TEMPLATES:
+                    templates = CATEGORY_TEMPLATES[cat.name]
+                    need = 60 - c_cnt
+                    for seq in range(need):
+                        dist = selected_districts_cat[seq % len(selected_districts_cat)]
+                        tpl_title, tpl_summary, place_types, sec_tag_names = templates[seq % len(templates)]
+                        pub_date = min_d_cat + timedelta(days=rng_cat.randint(0, max(1, total_days_cat)))
+                        if seq < 8:
+                            pub_date = max_d_cat - timedelta(days=rng_cat.randint(0, 1))
+                            created_at = now_cat - timedelta(minutes=rng_cat.randint(10, 600))
+                        else:
+                            created_at = now_cat - timedelta(days=rng_cat.randint(1, 45))
+                        place_label = place_types[rng_cat.randrange(len(place_types))]
+                        place_name = f"{place_label}, {dist.name}"
+                        lat = round(dist.latitude + rng_cat.uniform(-0.02, 0.02), 5)
+                        lon = round(dist.longitude + rng_cat.uniform(-0.02, 0.02), 5)
+                        sample_url = f"sample://malaysia-news/v4/{dist.boundary_ref}/{cat.id}/{seq + 1}"
+                        if sample_url in existing_urls_cat:
+                            continue
+                        item = News(
+                            title=tpl_title.format(district=dist.name, state=dist.state, place=place_name)[:300],
+                            summary=tpl_summary.format(district=dist.name, state=dist.state, place=place_name),
+                            published_date=pub_date,
+                            primary_category_id=cat.id,
+                            district_id=dist.id,
+                            place_name=place_name,
+                            latitude=lat,
+                            longitude=lon,
+                            location_accuracy="place",
+                            source_name=SOURCES[seq % len(SOURCES)],
+                            article_url=sample_url,
+                            view_count=0,
+                            is_sample=True,
+                            classification_confidence=round(rng_cat.uniform(0.82, 0.96), 2),
+                            status="published",
+                            created_at=created_at,
+                            updated_at=created_at,
+                        )
+                        item.tag_links = [
+                            NewsTag(category_id=existing_cats[tn].id)
+                            for tn in sec_tag_names[:2]
+                            if tn in existing_cats and existing_cats[tn].id != cat.id
+                        ]
+                        session.add(item)
+                        existing_urls_cat.add(sample_url)
+                        added_news += 1
+                    session.flush()
 
-        # 6. Seed initial import_log entry
+        # 6. Seed initial import_log entry (only when sample seeding)
         log_count = session.execute(select(func.count(ImportLog.id))).scalar_one()
-        if log_count == 0:
+        if seed_samples and log_count == 0:
             now = utcnow()
             session.add(ImportLog(
                 started_at=now - timedelta(minutes=7),
