@@ -605,7 +605,22 @@
       },
     });
     map.addLayer(pinsCluster);
-    placesLayer = L.layerGroup().addTo(map);
+    placesLayer = L.markerClusterGroup({
+      maxClusterRadius: 42,
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false,
+      disableClusteringAtZoom: 11,
+      iconCreateFunction(cluster) {
+        const cnt = cluster.getChildCount();
+        const size = cnt >= 30 ? 40 : 34;
+        return L.divIcon({
+          html: `<div style="background:#b45309"><span>&#9733;${cnt}</span></div>`,
+          className: "marker-cluster-custom",
+          iconSize: L.point(size, size),
+        });
+      },
+    });
+    map.addLayer(placesLayer);
 
     map.fitBounds(REGION_BOUNDS.all, { padding: [24, 24] });
 
@@ -847,6 +862,7 @@
     const stFilter = state.filters.stateFilter;
     const visiblePlaces = stFilter ? places.filter((p) => p.state === stFilter) : places;
 
+    const placeMarkers = [];
     visiblePlaces.forEach((p) => {
       if (p.latitude == null || p.longitude == null) return;
       const meta = PLACE_TYPE_META[p.place_type] || PLACE_TYPE_META.tourism;
@@ -870,8 +886,9 @@
         setPanelTab("places");
         if (map) map.flyTo([p.latitude, p.longitude], 12, { duration: 0.7 });
       });
-      placesLayer.addLayer(marker);
+      placeMarkers.push(marker);
     });
+    placesLayer.addLayers(placeMarkers);
   }
 
   function setPanelTab(tab) {

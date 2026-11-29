@@ -392,11 +392,18 @@ def run_tests():
             f"[PASS] 9. Dual Map (Daerah + Negeri) & Admin State-vs-District scope rule verified ({ms_states:.1f}ms)."
         )
 
-        # 10. Top Places (Tourism, Food & Culture), Researcher Timeline & CSV/JSON Export + BM Classifier
+        # 10. Top Places (Tourism, Food & Culture — >=3 high-rated places in EVERY ONE of 160 districts), Timeline & Export
         st, places_all, ms_pl = req("GET", "/api/places")
-        assert st == 200 and places_all["total"] >= 50 and ms_pl < 300
+        assert st == 200 and places_all["total"] >= 480 and ms_pl < 400, (st, places_all["total"], ms_pl)
         place_states = {p["state"] for p in places_all["places"]}
         assert len(place_states) == 16, f"Expected curated places across all 16 states, got {len(place_states)}"
+        by_dist_places = {}
+        for p in places_all["places"]:
+            assert p["rating"] >= 4.4, f"Expected high-rated place >= 4.4, got {p['name']} ({p['rating']})"
+            by_dist_places.setdefault(p["district_id"], set()).add(p["place_type"])
+        assert len(by_dist_places) == 160, f"Expected all 160 districts to have places, got {len(by_dist_places)}"
+        missing_types = [did for did, ts in by_dist_places.items() if ts != {"food", "tourism", "culture"}]
+        assert not missing_types, f"Districts missing Food/Tourism/Culture: {missing_types[:5]}"
 
         st, tl_res, ms_tl = req("GET", "/api/timeline?state=Terengganu")
         assert st == 200 and tl_res["total"] >= 15 and len(tl_res["by_year"]) >= 1 and ms_tl < 300

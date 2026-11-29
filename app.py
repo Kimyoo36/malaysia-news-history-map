@@ -31,7 +31,7 @@ def ensure_initialized() -> None:
     if district_count == 0:
         print("Initializing districts, category groups, and categories (real-only mode)...")
         seed_database(seed_samples=False)
-    if places_count == 0:
+    if places_count < 480:
         seed_places()
 
 
