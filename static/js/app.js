@@ -33,7 +33,7 @@
     mapColorMode: "volume", // 'volume' | 'weather' | 'category'
     allPlaces: [],
     panelPlaces: [],
-    showPlacesLayer: true,
+    showPlacesLayer: false,
     panelTab: "news", // 'news' | 'places'
     placeTypeFilter: "all", // 'all' | 'tourism' | 'food' | 'culture'
     bookmarks: [],
@@ -369,17 +369,20 @@
       w && !w.unavailable
         ? `<span class="tt-weather">${weatherSvg(w.icon, 14)} ${w.temperature}°C</span>`
         : `<span class="tt-weather" style="opacity:0.65">${weatherSvg("unavailable", 13)} --</span>`;
-    const countLabel = st.news_count === 1 ? "1 article" : `${st.news_count} articles`;
-    const distLabel = st.district_count === 1 ? "1 district" : `${st.district_count} districts`;
-    const topCatHtml = st.top_category
-      ? `<div><span class="tt-topcat" style="background:${escHtml(st.top_category.color)}">${categorySvg(st.top_category.icon, 11)} Top: ${escHtml(st.top_category.name)}</span></div>`
-      : "";
+    const isSelected = state.selectedStateName === stateName;
+    const subLine = isSelected
+      ? `Negeri · ${st.district_count} districts · ${st.news_count === 1 ? "1 article" : `${st.news_count} articles`}`
+      : `Negeri · Click to view news`;
+    const topCatHtml =
+      isSelected && st.top_category
+        ? `<div><span class="tt-topcat" style="background:${escHtml(st.top_category.color)}">${categorySvg(st.top_category.icon, 11)} Top: ${escHtml(st.top_category.name)}</span></div>`
+        : "";
     return `
       <div class="tt-top">
         <span class="tt-name">${escHtml(st.state)}</span>
         ${weatherHtml}
       </div>
-      <div class="tt-sub">Negeri · ${distLabel} · ${countLabel}</div>
+      <div class="tt-sub">${subLine}</div>
       ${topCatHtml}
     `;
   }
@@ -522,16 +525,20 @@
       w && !w.unavailable
         ? `<span class="tt-weather">${weatherSvg(w.icon, 14)} ${w.temperature}°C</span>`
         : `<span class="tt-weather" style="opacity:0.65">${weatherSvg("unavailable", 13)} --</span>`;
-    const countLabel = d.news_count === 1 ? "1 article" : `${d.news_count} articles`;
-    const topCatHtml = d.top_category
-      ? `<div><span class="tt-topcat" style="background:${escHtml(d.top_category.color)}">${categorySvg(d.top_category.icon, 11)} Top: ${escHtml(d.top_category.name)}</span></div>`
-      : "";
+    const isSelected = state.selectedDistrictId === districtId;
+    const subLine = isSelected
+      ? `${escHtml(d.state)} · ${d.news_count === 1 ? "1 article" : `${d.news_count} articles`}`
+      : `${escHtml(d.state)} · Click to view news`;
+    const topCatHtml =
+      isSelected && d.top_category
+        ? `<div><span class="tt-topcat" style="background:${escHtml(d.top_category.color)}">${categorySvg(d.top_category.icon, 11)} Top: ${escHtml(d.top_category.name)}</span></div>`
+        : "";
     return `
       <div class="tt-top">
         <span class="tt-name">${escHtml(d.name)}</span>
         ${weatherHtml}
       </div>
-      <div class="tt-sub">${escHtml(d.state)} · ${countLabel}</div>
+      <div class="tt-sub">${subLine}</div>
       ${topCatHtml}
     `;
   }
@@ -1246,8 +1253,12 @@
         await loadSelectedDistrictNews(true);
       } else if (state.selectedStateName !== null) {
         await loadSelectedStateNews(true);
-      } else {
+      } else if (state.filters.globalQuery.trim()) {
+        // Show matching pins when user actively searches globally
         renderPins(state.allPins);
+      } else {
+        // Keep map clean without whole-Malaysia numbered clusters until user clicks a district or state
+        renderPins([]);
       }
 
       await loadTrendingSidebar();
@@ -1259,7 +1270,6 @@
 
   function updateMapStatsPill() {
     const pill = document.getElementById("mapStatsPill");
-    const totalArticles = state.allPins.length;
     const srcNote =
       state.filters.sourceType === "real"
         ? " real"
@@ -1267,19 +1277,32 @@
         ? " sample"
         : "";
     const foodNote = state.filters.foodOnly ? " food" : "";
-    const stateNote = state.filters.stateFilter ? ` in ${state.filters.stateFilter}` : "";
-    const qNote = state.filters.globalQuery ? ` for "${state.filters.globalQuery}"` : "";
+    const qNote = state.filters.globalQuery.trim() ? ` for "${state.filters.globalQuery.trim()}"` : "";
 
-    if (state.mapLevel === "state") {
-      const visibleStates = state.filters.stateFilter
-        ? state.states.filter((s) => s.state === state.filters.stateFilter && s.news_count > 0).length
-        : state.states.filter((s) => s.news_count > 0).length;
-      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${stateNote}${qNote} (${visibleStates} ${visibleStates === 1 ? "state" : "states"})`;
+    // Show numbers only after clicking a district/state (or running an explicit search)
+    if (state.selectedDistrictId !== null) {
+      const d = state.districtById.get(state.selectedDistrictId);
+      const cnt = state.districtPagination.total || (d ? d.news_count : 0);
+      pill.textContent = d
+        ? `${cnt.toLocaleString()}${srcNote}${foodNote} ${cnt === 1 ? "article" : "articles"} in ${d.name}, ${d.state}${qNote}`
+        : `${cnt.toLocaleString()} articles`;
+    } else if (state.selectedStateName !== null) {
+      const st = state.stateByName.get(state.selectedStateName);
+      const cnt = state.districtPagination.total || (st ? st.news_count : 0);
+      pill.textContent = `${cnt.toLocaleString()}${srcNote}${foodNote} ${cnt === 1 ? "article" : "articles"} in ${state.selectedStateName}${qNote}`;
+    } else if (state.filters.globalQuery.trim()) {
+      const totalArticles = state.allPins.length;
+      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} matching ${totalArticles === 1 ? "article" : "articles"}${qNote}`;
+    } else if (state.filters.stateFilter) {
+      pill.textContent =
+        state.mapLevel === "state"
+          ? `Click ${state.filters.stateFilter} on the map to view news & count`
+          : `Click any district in ${state.filters.stateFilter} to view news & count`;
     } else {
-      const visibleDistricts = state.filters.stateFilter
-        ? state.districts.filter((d) => d.state === state.filters.stateFilter && d.news_count > 0).length
-        : state.districts.filter((d) => d.news_count > 0).length;
-      pill.textContent = `${totalArticles.toLocaleString()}${srcNote}${foodNote} ${totalArticles === 1 ? "article" : "articles"}${stateNote}${qNote} across ${visibleDistricts} ${visibleDistricts === 1 ? "district" : "districts"}`;
+      pill.textContent =
+        state.mapLevel === "state"
+          ? "Click any state (Negeri) to view news & count"
+          : "Click any district (Daerah) to view news & count";
     }
   }
 
@@ -1630,6 +1653,7 @@
       }
 
       renderDistrictNewsList({ name: res.state.name }, state.districtNews, res.total, effectiveQuery);
+      updateMapStatsPill();
 
       if (reset && Array.isArray(res.pins)) {
         renderPins(res.pins);
@@ -1736,7 +1760,9 @@
 
     applyWeatherTheme(state.userWeather, state.userWeather ? "Your area" : null);
     refreshMapShading();
-    renderPins(state.allPins);
+    updateMapStatsPill();
+    // Return map to clean view without whole-Malaysia numbered clusters (unless global search is active)
+    renderPins(state.filters.globalQuery.trim() ? state.allPins : []);
     syncUrlFromState();
     setTimeout(() => map && map.invalidateSize(), 280);
   }
@@ -1818,6 +1844,7 @@
       }
 
       renderDistrictNewsList(res.district, state.districtNews, res.total, effectiveQuery);
+      updateMapStatsPill();
 
       if (reset && Array.isArray(res.pins)) {
         renderPins(res.pins);
@@ -3095,7 +3122,8 @@
       populateStateFilterSelect();
       populateAddNewsSelects();
       renderGeoJSON();
-      renderPins(state.allPins);
+      // Keep initial map uncluttered — pins & counts appear when the user clicks a district or state
+      renderPins([]);
       renderPlaceMarkers(state.allPlaces);
       updateMapStatsPill();
       updateImportStatusUI(statusRes);

@@ -290,12 +290,22 @@ def run_tests():
         })
         assert st_cr == 400 and "Crime excluded" in str(err_cr), (st_cr, err_cr)
 
-        # Verify Transport & Infrastructure classification (EN + BM)
+        # Verify Transport & Infrastructure classification (EN + BM) and no substring leak from crime/unrelated words
         tr_cat, _, tr_conf = classify_categories(
             "ECRL and Johor-Singapore RTS Link railway station upgrades hit new milestone",
-            "New commuter transit links and highway interchanges will ease traffic.",
+            "New commuter transit links and highway interchanges will ease congestion.",
         )
         assert tr_cat == "Transport & Infrastructure" and tr_conf >= 0.7, (tr_cat, tr_conf)
+
+        from backend.location_matcher import is_crime_news
+        for crime_t, crime_s in [
+            ("Farmer gets 35 years for killing uncle", "A farmer who murdered his uncle was sentenced to 35 years jail."),
+            ("Man fined RM5,000 over 249 litres diesel", "A man was fined by the Sessions Court."),
+            ("Former port officer acquitted of forgery charge", "Acquitted by the Sessions Court of forging documents."),
+            ("11 motorcycles seized in Tuaran road operation", "Police seized 11 motorcycles and issued 34 summonses."),
+        ]:
+            is_c, _ = is_crime_news(crime_t, crime_s)
+            assert is_c, f"Expected crime news to be blocked: {crime_t}"
 
         with get_session() as session:
             # Verify DOSM Point-in-Polygon maps Bingkor (5.4017, 116.1778) -> Keningau, Sabah

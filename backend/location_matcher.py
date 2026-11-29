@@ -246,25 +246,29 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("jurulatih", 1.8), ("pingat", 1.8), ("liga super", 2.4), ("perlawanan", 1.8),
     ],
     "Transport & Infrastructure": [
-        ("lrt", 2.6), ("mrt", 2.6), ("ktm", 2.4), ("ktmb", 2.6), ("ets", 2.2),
-        ("rts link", 3.0), ("ecrl", 3.0), ("pan borneo", 3.0), ("highway", 2.4),
-        ("expressway", 2.4), ("toll", 2.0), ("bridge", 2.2), ("flyover", 2.4),
-        ("interchange", 2.2), ("road upgrade", 2.4), ("road", 1.5), ("traffic", 1.8),
-        ("airport", 2.4), ("klia", 2.6), ("airline", 2.2), ("flight", 2.0),
-        ("malaysia airlines", 2.6), ("airasia", 2.4), ("port", 1.8), ("ferry", 2.4),
-        ("jetty", 2.2), ("bus", 1.8), ("rapidkl", 2.6), ("rapid penang", 2.6),
-        ("prasarana", 2.6), ("train", 2.2), ("rail", 2.4), ("railway", 2.4),
-        ("infrastructure", 2.6), ("public transport", 2.8), ("transit", 2.2),
-        ("commuter", 2.2), ("station", 1.6), ("water pipe", 2.4), ("power grid", 2.4),
-        ("broadband", 2.2), ("5g", 2.0), ("drainage", 2.0), ("dam", 1.8),
-        ("plus highway", 2.8), ("wce", 2.4), ("suke", 2.4), ("dash", 2.0),
+        ("lrt", 2.8), ("lrt3", 2.8), ("mrt", 2.8), ("mrt3", 2.8), ("ktm", 2.6), ("ktmb", 2.8),
+        ("ets train", 2.8), ("rts link", 3.0), ("ecrl", 3.0), ("pan borneo", 3.0),
+        ("highway", 2.6), ("expressway", 2.6), ("toll plaza", 2.6), ("toll rate", 2.6),
+        ("bridge", 2.4), ("flyover", 2.6), ("interchange", 2.4), ("road upgrade", 2.6),
+        ("road widening", 2.6), ("traffic jam", 2.4), ("congestion", 2.2),
+        ("airport", 2.6), ("klia", 2.8), ("airline", 2.4), ("airlines", 2.4), ("flight", 2.2), ("flights", 2.2),
+        ("malaysia airlines", 2.8), ("airasia", 2.6), ("batik air", 2.6), ("firefly", 2.2),
+        ("seaport", 2.6), ("port klang", 2.4), ("ferry", 2.6), ("jetty", 2.4),
+        ("feeder bus", 2.6), ("stage bus", 2.6), ("rapidkl", 2.8), ("rapid penang", 2.8),
+        ("prasarana", 2.8), ("commuter train", 2.8), ("railway", 2.6), ("rail line", 2.6),
+        ("infrastructure", 2.8), ("public transport", 3.0), ("transit hub", 2.6),
+        ("commuter", 2.4), ("train station", 2.6), ("bus terminal", 2.6),
+        ("water pipe", 2.6), ("water supply", 2.2), ("power grid", 2.6), ("substation", 2.4),
+        ("broadband", 2.4), ("5g network", 2.6), ("fibre optic", 2.6), ("drainage", 2.2),
+        ("plus highway", 2.8), ("west coast expressway", 2.8), ("suke", 2.4), ("dash highway", 2.6),
+        ("ev charger", 2.6), ("charging station", 2.4),
         # Bahasa Melayu
-        ("pengangkutan", 2.6), ("pengangkutan awam", 3.0), ("infrastruktur", 2.8),
-        ("lebuhraya", 2.6), ("lebuh raya", 2.6), ("jambatan", 2.4), ("jalan raya", 2.2),
-        ("tol", 2.0), ("lapangan terbang", 2.6), ("pelabuhan", 2.4), ("feri", 2.4),
-        ("jeti", 2.2), ("bas", 1.8), ("kereta api", 2.6), ("tren", 2.4), ("stesen", 1.8),
-        ("kesesakan", 2.0), ("trafik", 2.0), ("penerbangan", 2.4), ("pembinaan", 2.0),
-        ("paip air", 2.4), ("saliran", 2.2), ("empangan", 2.2), ("projek", 1.4),
+        ("pengangkutan", 2.8), ("pengangkutan awam", 3.0), ("infrastruktur", 2.8),
+        ("lebuhraya", 2.8), ("lebuh raya", 2.8), ("jambatan", 2.6), ("jalan raya", 2.4),
+        ("plaza tol", 2.6), ("lapangan terbang", 2.8), ("pelabuhan", 2.6), ("feri", 2.6),
+        ("jeti", 2.4), ("bas henti-henti", 2.6), ("kereta api", 2.8), ("tren", 2.6), ("stesen", 2.0),
+        ("kesesakan", 2.2), ("trafik", 2.2), ("penerbangan", 2.6), ("pembinaan", 2.0),
+        ("paip air", 2.6), ("saliran", 2.4), ("empangan", 2.4),
     ],
     "Entrepreneurship": [
         ("startup", 2.6), ("startups", 2.6), ("founder", 2.2), ("founders", 2.2),
@@ -405,6 +409,18 @@ FOOD_SIGNAL_WORDS = (
 
 TAG_RE = re.compile(r"<[^>]+>")
 
+# Pre-compile whole-word regexes for every keyword in CATEGORY_RULES so short words
+# (like 'tren', 'ets', 'tol', 'port', 'bas', 'bus', 'dam') NEVER match inside unrelated words
+# like 'trend', 'gets', 'told', 'report', 'based', 'business', or 'damaging'!
+_COMPILED_CATEGORY_RULES: Dict[str, List[Tuple[re.Pattern, float]]] = {
+    cat: [
+        (re.compile(rf"\b{re.escape(kw.strip())}\b", re.I), weight)
+        for kw, weight in rules
+        if kw.strip()
+    ]
+    for cat, rules in CATEGORY_RULES.items()
+}
+
 
 def has_food_signal(text: str) -> bool:
     low = (text or "").lower()
@@ -427,14 +443,14 @@ def classify_categories(
     src_low = (source_hint or "").lower()
 
     scores: Dict[str, float] = {}
-    for cat, rules in CATEGORY_RULES.items():
+    for cat, rules in _COMPILED_CATEGORY_RULES.items():
         if not rules:
             continue
         score = 0.0
-        for kw, weight in rules:
-            if kw in title_low:
+        for pat, weight in rules:
+            if pat.search(title_low):
                 score += weight * 1.6  # Headline matches carry stronger weight
-            elif kw in body_low:
+            elif pat.search(body_low):
                 score += weight
         if score > 0:
             scores[cat] = score
@@ -1127,8 +1143,8 @@ _POLITICS_HEADLINE_RE = re.compile(
     r"pakatan harapan|perikatan nasional|barisan nasional|ph-bn|bn-ph|pn\b|coalition|gabungan parti|pembangkang|opposition|parti politik|party polls|party elections|"
     r"cabinet|kabinet|minister|menteri|prime minister|perdana menteri|deputy prime minister|timbalan perdana menteri|pm\b|dpm\b|"
     r"menteri besar|mb\b|chief minister|ketua menteri|cm\b|premier\b|exco\b|speaker\b|motion of confidence|no-confidence|"
-    r"anwar ibrahim|anwar\b|zahid hamidi|zahid\b|muhyiddin|hadi awang|mahathir|najib razak|najib\b|rafizi|anthony loke|hannah yeoh|hajiji|sanusi|abang johari|abang jo|chow kon yeow|amirudin|onn hafiz|bung moktar|shafie apdal|khairy|syed saddiq|azmin|lim guan eng|mat sabu|tok mat|"
-    r"federal government|state government|kerajaan negeri|kerajaan persekutuan|kerajaan madani|madani government|putrajaya told|putrajaya urged|wisma putra"
+    r"anwar ibrahim|anwar\b|zahid hamidi|zahid\b|muhyiddin|hadi awang|mahathir|najib razak|najib\b|rafizi|anthony loke|hannah yeoh|hajiji|sanusi|abang johari|abg johari|abang jo|chow kon yeow|amirudin|onn hafiz|bung moktar|shafie apdal|khairy|syed saddiq|azmin|lim guan eng|mat sabu|tok mat|tony pua|"
+    r"independent candidate|calon bebas|federal government|state government|kerajaan negeri|kerajaan persekutuan|kerajaan madani|madani government|putrajaya told|putrajaya urged|wisma putra"
     r")\b",
     re.I,
 )
@@ -1144,6 +1160,7 @@ _POLITICS_BODY_WEIGHTS: List[Tuple[str, float]] = [
     ("constituency", 2.2), ("manifesto", 2.4), ("parti", 1.8), ("menteri besar", 2.0),
     ("chief minister", 1.8), ("ketua menteri", 2.0), ("perdana menteri", 2.0), ("prime minister", 2.0),
     ("anwar ibrahim", 2.0), ("zahid hamidi", 2.0), ("muhyiddin", 2.2), ("hadi awang", 2.2),
+    ("independent candidate", 4.5), ("calon bebas", 4.5),
 ]
 
 
@@ -1166,44 +1183,49 @@ def is_political_news(title: str, summary: str, *, body: str = "") -> Tuple[bool
     return False, None
 
 
-# Strict Bilingual (EN + Bahasa Melayu) Crime Exclusion Filter
+# Strict Bilingual (EN + Bahasa Melayu) Crime, Police & Criminal Court Exclusion Filter
 _CRIME_HEADLINE_RE = re.compile(
     r"\b("
-    r"crime|crimes|criminal|murder|murdered|homicide|manslaughter|stabbed|stabbing|shot dead|shooting|"
-    r"robbery|robbed|robber|burglary|theft|stolen|steal|snatch theft|pickpocket|extortion|"
-    r"arrested|arrest|nabbed|detained|remanded|remand|handcuffed|suspect|suspects|wanted man|"
-    r"scam|scammed|scammer|scammers|fraud|fraudulent|cheating|embezzlement|money laundering|cbt\b|"
-    r"smuggling|smuggled|smuggler|contraband|drug|drugs|narcotics|syabu|methamphetamine|heroin|cannabis|ganja|ketum|trafficking|syndicate|"
+    r"crime|crimes|criminal|murder|murdered|killing|killed|homicide|manslaughter|stabbed|stabbing|shot dead|shooting|"
+    r"robbery|robbed|robber|burglary|theft|stolen|steal|snatch theft|pickpocket|extortion|forgery|forged|counterfeit|"
+    r"police|cops|arrested|arrest|arrests|nabbed|detained|remanded|remand|handcuffed|suspect|suspects|wanted man|probe|riot|"
+    r"scam|scammed|scammer|scammers|fraud|fraudulent|cheating|embezzlement|money laundering|cbt\b|online gambling|gambling|cyberbullying|"
+    r"smuggling|smuggled|smuggler|contraband|drug|drugs|narcotics|syabu|methamphetamine|heroin|cannabis|ganja|ketum|trafficking|syndicate|seized|seizure|"
     r"bribery|bribe|corruption|corrupt|graft|macc\b|sprm\b|"
-    r"rape|raped|molest|molested|sexual assault|outrage of modesty|incest|kidnap|kidnapped|abducted|assaulted|beaten|"
-    r"charged|pleads guilty|pleads not guilty|jailed|prison|imprisonment|whipping|caning|sentenced|convicted|magistrate|sessions court|penal code|police raid|busted|dismantle|"
+    r"rape|raped|molest|molested|sexual assault|child sexual abuse|domestic violence|outrage of modesty|incest|kidnap|kidnapped|abducted|assault|assaulted|beaten|fatal assault|"
+    r"charge|charged|charges|acquitted|pleads guilty|pleads not guilty|jail|jailed|prison|imprisonment|whipping|caning|sentenced|convicted|fined|fine\b|lawsuit|sued|"
+    r"magistrate|sessions court|high court|federal court|court of appeal|penal code|police raid|busted|dismantle|summonses|road operation|mat rempit|drunk driving|hit-and-run|illegal immigrants|illegals|pati\b|repatriated|immigration raid|"
     # Bahasa Melayu
     r"jenayah|bunuh|dibunuh|pembunuhan|tikam|ditikam|tembak|ditembak|"
-    r"rompak|rompakan|samun|disamun|curi|kecurian|ragut|pecah rumah|peras ugut|"
-    r"ditahan|tangkap|tangkapan|dicekup|diberkas|reman|direman|suspek|"
-    r"tipu|penipuan|scam|pecah amanah|pengubahan wang haram|"
-    r"seludup|penyeludupan|dadah|syabu|ganja|ketum|sindiket|pemerdagangan|"
-    r"rasuah|rogol|dirogol|cabul|dicabul|culik|diculik|pukul|dipukul|dera|didera|"
-    r"didakwa|mengaku bersalah|mengaku tidak bersalah|penjara|dipenjara|sebatan|hukuman|mahkamah majistret|mahkamah sesyen|serbuan polis|pdrm\b"
+    r"rompak|rompakan|samun|disamun|curi|kecurian|ragut|pecah rumah|peras ugut|pemalsuan|"
+    r"polis|ditahan|tangkap|tangkapan|dicekup|diberkas|reman|direman|suspek|siasat|siasatan|rusuhan|"
+    r"tipu|penipuan|scam|pecah amanah|pengubahan wang haram|judi|judi dalam talian|buli siber|"
+    r"seludup|penyeludupan|dadah|syabu|ganja|ketum|sindiket|pemerdagangan|rampas|dirampas|rampasan|"
+    r"rasuah|rogol|dirogol|cabul|dicabul|culik|diculik|pukul|dipukul|dera|didera|keganasan rumah tangga|"
+    r"didakwa|dakwaan|dibebaskan|mengaku bersalah|mengaku tidak bersalah|penjara|dipenjara|sebatan|hukuman|denda|didenda|saman|"
+    r"mahkamah majistret|mahkamah sesyen|mahkamah tinggi|mahkamah rayuan|mahkamah persekutuan|serbuan polis|pdrm\b|langgar lari"
     r")\b",
     re.I,
 )
 
 _CRIME_BODY_WEIGHTS: List[Tuple[str, float]] = [
-    ("murder", 2.8), ("bunuh", 2.8), ("robbery", 2.6), ("rompak", 2.6), ("samun", 2.6),
+    ("murder", 2.8), ("murdered", 2.8), ("killing", 2.4), ("bunuh", 2.8), ("dibunuh", 2.8),
+    ("robbery", 2.6), ("rompak", 2.6), ("samun", 2.6), ("forgery", 2.8), ("domestic violence", 3.0),
     ("drug", 2.2), ("dadah", 2.6), ("narcotics", 2.6), ("syabu", 2.8), ("syndicate", 2.4), ("sindiket", 2.4),
-    ("scam", 2.4), ("fraud", 2.2), ("penipuan", 2.4), ("smuggling", 2.4), ("seludup", 2.4),
+    ("scam", 2.4), ("scams", 2.4), ("fraud", 2.2), ("penipuan", 2.4), ("online gambling", 2.8), ("child sexual abuse", 3.5),
+    ("smuggling", 2.4), ("seludup", 2.4), ("seized", 2.0), ("seizure", 2.0), ("dirampas", 2.2),
     ("bribery", 2.6), ("corruption", 2.4), ("rasuah", 2.6), ("macc", 2.4), ("sprm", 2.4),
-    ("arrested", 2.0), ("ditahan", 2.0), ("remanded", 2.4), ("reman", 2.4), ("suspect", 2.0), ("suspek", 2.0),
-    ("charged", 2.0), ("didakwa", 2.2), ("jailed", 2.2), ("penjara", 2.2), ("penal code", 2.6),
-    ("magistrate", 2.2), ("sessions court", 2.2), ("mahkamah majistret", 2.2), ("mahkamah sesyen", 2.2),
-    ("theft", 2.2), ("curi", 2.2), ("assault", 2.4), ("rape", 2.8), ("rogol", 2.8), ("cabul", 2.8),
-    ("police", 1.4), ("polis", 1.4), ("pdrm", 1.8), ("crime", 2.2), ("jenayah", 2.4),
+    ("arrested", 2.2), ("arrests", 2.2), ("ditahan", 2.2), ("remanded", 2.4), ("reman", 2.4), ("suspect", 2.0), ("suspek", 2.0),
+    ("charged", 2.2), ("acquitted", 2.4), ("didakwa", 2.2), ("jailed", 2.4), ("jail", 2.2), ("fined", 2.2), ("penjara", 2.4), ("denda", 2.0), ("penal code", 2.8),
+    ("magistrate", 2.4), ("sessions court", 2.4), ("high court", 2.2), ("federal court", 2.2), ("lawsuit", 2.2), ("lawsuits", 2.2),
+    ("mahkamah majistret", 2.4), ("mahkamah sesyen", 2.4), ("mahkamah tinggi", 2.2),
+    ("theft", 2.2), ("curi", 2.2), ("assault", 2.6), ("rape", 2.8), ("rogol", 2.8), ("cabul", 2.8),
+    ("police", 1.6), ("polis", 1.6), ("pdrm", 2.0), ("crime", 2.4), ("jenayah", 2.4), ("summonses", 2.2),
 ]
 
 
 def is_crime_news(title: str, summary: str, *, body: str = "") -> Tuple[bool, Optional[str]]:
-    """Return (True, reason) if the article is crime/policing news (excluded from this map)."""
+    """Return (True, reason) if the article is crime/policing/court news (excluded from this map)."""
     title_clean = (title or "").strip()
     m_title = _CRIME_HEADLINE_RE.search(title_clean)
     if m_title:
@@ -1216,7 +1238,7 @@ def is_crime_news(title: str, summary: str, *, body: str = "") -> Tuple[bool, Op
         if re.search(rf"\b{re.escape(kw)}\b", text_low):
             score += w
             hits.append(kw)
-            if score >= 4.2:
+            if score >= 3.6:
                 return True, f"Crime news excluded ({', '.join(hits[:2])})"
     return False, None
 
