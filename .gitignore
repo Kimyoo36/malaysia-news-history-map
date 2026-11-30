@@ -13,6 +13,10 @@ data/malaysia_news.db-shm
 data/malaysia_news.db-wal
 data/geocode_cache.json
 
+# Environment files
+.env
+.env.*
+
 # OS / Editor files
 .DS_Store
 Thumbs.db
