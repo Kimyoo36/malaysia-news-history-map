@@ -272,10 +272,12 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("prasarana", 2.8), ("commuter train", 2.8), ("railway", 2.6), ("rail line", 2.6),
         ("infrastructure", 2.8), ("public transport", 3.0), ("transit hub", 2.6),
         ("commuter", 2.4), ("train station", 2.6), ("bus terminal", 2.6),
-        ("water pipe", 2.6), ("water supply", 2.2), ("power grid", 2.6), ("substation", 2.4),
+        ("water pipe", 2.6), ("water supply", 2.4), ("power grid", 2.8), ("substation", 2.6),
+        ("power supply", 2.8), ("power outage", 2.8), ("power restoration", 2.8), ("blackout", 2.8),
+        ("electricity", 2.6), ("sabah electricity", 3.0), ("tenaga nasional", 3.0), ("transmission line", 2.8),
         ("broadband", 2.4), ("5g network", 2.6), ("fibre optic", 2.6), ("drainage", 2.2),
         ("plus highway", 2.8), ("west coast expressway", 2.8), ("suke", 2.4), ("dash highway", 2.6),
-        ("ev charger", 2.6), ("charging station", 2.4),
+        ("ev charger", 2.6), ("charging station", 2.4), ("road accident", 2.4), ("crash", 2.0),
         # Bahasa Melayu
         ("pengangkutan", 2.8), ("pengangkutan awam", 3.0), ("infrastruktur", 2.8),
         ("lebuhraya", 2.8), ("lebuh raya", 2.8), ("jambatan", 2.6), ("jalan raya", 2.4),
@@ -283,6 +285,7 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("jeti", 2.4), ("bas henti-henti", 2.6), ("kereta api", 2.8), ("tren", 2.6), ("stesen", 2.0),
         ("kesesakan", 2.2), ("trafik", 2.2), ("penerbangan", 2.6), ("pembinaan", 2.0),
         ("paip air", 2.6), ("saliran", 2.4), ("empangan", 2.4),
+        ("bekalan elektrik", 2.8), ("talian hantar", 2.8), ("kemalangan", 2.4), ("terbabas", 2.4), ("lori", 2.0),
     ],
     "Entrepreneurship": [
         ("startup", 2.6), ("startups", 2.6), ("founder", 2.2), ("founders", 2.2),
@@ -312,13 +315,16 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("wildlife", 2.2), ("conservation", 2.2), ("solar", 1.6), ("renewable", 2.0),
         ("plastic", 1.6), ("watershed", 2.2), ("rainforest", 2.4), ("monsoon", 2.0),
         ("biodiversity", 2.2), ("turtle", 1.9), ("haze", 2.2), ("air quality", 2.2),
-        ("erosion", 2.2), ("water supply", 1.8), ("rainfall", 2.0), ("storm", 1.6),
-        ("fire", 1.4), ("bomba", 1.8), ("evacuat", 2.0), ("relief centre", 2.2),
+        ("erosion", 2.2), ("water supply", 1.8), ("rainfall", 2.0), ("storm", 2.0),
+        ("fallen tree", 3.0), ("uprooted", 2.8), ("tree fell", 2.8), ("strong winds", 2.4),
+        ("thunderstorm", 2.4), ("fire and rescue", 2.6), ("flash flood", 2.8), ("siren", 1.8),
+        ("fire", 1.6), ("bomba", 2.2), ("evacuat", 2.2), ("relief centre", 2.4),
         # Bahasa Melayu
         ("banjir", 2.6), ("tanah runtuh", 2.6), ("sungai", 1.6), ("hutan", 2.0),
-        ("pencemaran", 2.4), ("alam sekitar", 2.6), ("monsun", 2.2), ("hujan lebat", 2.2),
+        ("pencemaran", 2.4), ("alam sekitar", 2.6), ("monsun", 2.2), ("hujan lebat", 2.4),
         ("hidupan liar", 2.4), ("jerebu", 2.4), ("pps", 2.2), ("mangsa banjir", 2.6),
-        ("kebakaran", 1.8), ("cuaca", 1.6), ("hakisan", 2.2),
+        ("pokok tumbang", 3.0), ("ribut", 2.2), ("angin kencang", 2.4), ("hanyut", 2.4), ("terjunam", 2.2),
+        ("kebakaran", 2.0), ("cuaca", 1.8), ("hakisan", 2.2),
     ],
     # Group B: Food, Culture & Tourism
     "Lifestyle / Culture": [
@@ -355,6 +361,8 @@ CATEGORY_RULES: Dict[str, List[Tuple[str, float]]] = {
         ("dietitian", 2.6), ("nutritionist", 2.6), ("ingredient", 1.6), ("healthy eating", 2.5),
         ("medical effect", 2.4), ("gut health", 2.6), ("hospital", 1.8), ("clinic", 1.8),
         ("health", 1.6), ("medical", 1.6), ("dengue", 2.4), ("vaccine", 2.0), ("mental health", 2.4),
+        ("caregiver", 2.4), ("retirement home", 2.4), ("elderly care", 2.4), ("nursing home", 2.4),
+        ("psychiatric", 2.2), ("food poisoning", 2.8), ("keracunan makanan", 2.8),
         # Bahasa Melayu
         ("kesihatan", 2.4), ("hospital", 1.8), ("klinik", 2.0), ("doktor", 1.8),
         ("penyakit", 2.2), ("denggi", 2.4), ("kkm", 2.2), ("rawatan", 2.0), ("pemakanan", 2.4),
@@ -441,6 +449,16 @@ def has_food_signal(text: str) -> bool:
     return any(w in low for w in FOOD_SIGNAL_WORDS)
 
 
+_PHOTO_CAPTION_PREFIX_RE = re.compile(
+    r"^[^.\n]{0,220}\((?:bernama|file|courtesy|fb|facebook|twitter|x|instagram|supplied|pic|photo)[^)]*\)\s*",
+    re.I,
+)
+_INCIDENTAL_LANDMARK_FOOD_RE = re.compile(
+    r"\b(?:near|outside|behind|opposite|in front of|beside|along|at)\s+(?:an?\s+)?(?:kedai kopi|kopitiam|eatery|restaurant|restoran|cafe|warung|gerai|mamak|stall)\b",
+    re.I,
+)
+
+
 def classify_categories(
     title: str,
     summary: str,
@@ -453,27 +471,50 @@ def classify_categories(
       - classification_confidence (0.0 - 1.0; < 0.55 flagged for admin review)
     """
     title_low = (title or "").lower()
-    body_low = (summary or "").lower()
+    # Strip photo caption prefixes like "Customers at a restaurant... (Bernama pic)" before scoring
+    body_cleaned = _PHOTO_CAPTION_PREFIX_RE.sub("", summary or "")
+    # Mask incidental landmark mentions like "near Kedai Kopi Chui" or "outside an eatery"
+    body_for_food = _INCIDENTAL_LANDMARK_FOOD_RE.sub(" near landmark ", body_cleaned).lower()
+    body_low = body_cleaned.lower()
     src_low = (source_hint or "").lower()
+    is_food_feed = any(tok in src_low for tok in ("eat-drink", "eat/drink", "foodie"))
 
     scores: Dict[str, float] = {}
+    title_hits_by_cat: Dict[str, int] = {}
+    body_hits_by_cat: Dict[str, int] = {}
     for cat, rules in _COMPILED_CATEGORY_RULES.items():
         if not rules:
             continue
         score = 0.0
+        t_hits = 0
+        b_hits = 0
+        target_body = body_for_food if cat == "Food & Drink / Dining" else body_low
         for pat, weight in rules:
             if pat.search(title_low):
-                score += weight * 1.6  # Headline matches carry stronger weight
-            elif pat.search(body_low):
+                score += weight * 2.4  # Headline topic strongly dominates incidental body words
+                t_hits += 1
+            elif pat.search(target_body):
                 score += weight
+                b_hits += 1
         if score > 0:
             scores[cat] = score
+            title_hits_by_cat[cat] = t_hits
+            body_hits_by_cat[cat] = b_hits
+
+    # Guard against a single stray food word in the body hijacking a non-food article
+    if (
+        "Food & Drink / Dining" in scores
+        and not is_food_feed
+        and title_hits_by_cat.get("Food & Drink / Dining", 0) == 0
+        and body_hits_by_cat.get("Food & Drink / Dining", 0) < 2
+    ):
+        scores["Food & Drink / Dining"] *= 0.45
 
     # Gentle source section boost for dedicated lifestyle / eat-drink feeds
-    if "eat-drink" in src_low or "eat/drink" in src_low:
-        scores["Food & Drink / Dining"] = scores.get("Food & Drink / Dining", 0.0) + 1.8
+    if is_food_feed:
+        scores["Food & Drink / Dining"] = scores.get("Food & Drink / Dining", 0.0) + 2.0
     elif "lifestyle" in src_low or "life" in src_low or "leisure" in src_low:
-        if has_food_signal(f"{title_low} {body_low}"):
+        if has_food_signal(f"{title_low} {body_for_food}"):
             scores["Lifestyle / Culture"] = scores.get("Lifestyle / Culture", 0.0) + 1.4
 
     if not scores:
@@ -1258,7 +1299,7 @@ def is_political_news(title: str, summary: str, *, body: str = "") -> Tuple[bool
 # Strict Bilingual (EN + Bahasa Melayu) Crime, Police & Criminal Court Exclusion Filter
 _CRIME_HEADLINE_RE = re.compile(
     r"\b("
-    r"crime|crimes|criminal|murder|murdered|killing|killed|homicide|manslaughter|stabbed|stabbing|shot dead|shooting|"
+    r"crime|crimes|criminal|murder|murdered|killing|killed|homicide|manslaughter|stabbed|stabbing|shot dead|shooting|hacked to death|hacked|parang|machete|slash|slashed|turf war|"
     r"robbery|robbed|robber|burglary|theft|stolen|steal|snatch theft|pickpocket|extortion|forgery|forged|counterfeit|"
     r"police|cops|arrested|arrest|arrests|nabbed|detained|remanded|remand|handcuffed|suspect|suspects|wanted man|probe|riot|"
     r"scam|scammed|scammer|scammers|fraud|fraudulent|cheating|embezzlement|money laundering|cbt\b|online gambling|gambling|cyberbullying|"
@@ -1268,7 +1309,7 @@ _CRIME_HEADLINE_RE = re.compile(
     r"charge|charged|charges|acquitted|pleads guilty|pleads not guilty|jail|jailed|prison|imprisonment|whipping|caning|sentenced|convicted|fined|fine\b|lawsuit|sued|"
     r"magistrate|sessions court|high court|federal court|court of appeal|penal code|police raid|busted|dismantle|summonses|road operation|mat rempit|drunk driving|hit-and-run|illegal immigrants|illegals|pati\b|repatriated|immigration raid|"
     # Bahasa Melayu
-    r"jenayah|bunuh|dibunuh|pembunuhan|tikam|ditikam|tembak|ditembak|"
+    r"jenayah|bunuh|dibunuh|pembunuhan|tikam|ditikam|tembak|ditembak|tetak|ditetak|"
     r"rompak|rompakan|samun|disamun|curi|kecurian|ragut|pecah rumah|peras ugut|pemalsuan|"
     r"polis|ditahan|tangkap|tangkapan|dicekup|diberkas|reman|direman|suspek|siasat|siasatan|rusuhan|"
     r"tipu|penipuan|scam|pecah amanah|pengubahan wang haram|judi|judi dalam talian|buli siber|"

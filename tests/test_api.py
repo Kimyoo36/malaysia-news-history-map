@@ -213,6 +213,8 @@ def run_tests():
         assert st == 200 and low_conf["total"] >= 1
         lc_item = low_conf["items"][0]
         orig_conf = lc_item["classification_confidence"]
+        orig_primary_id = lc_item["primary_category_id"]
+        orig_tag_ids = [t["id"] for t in lc_item.get("tags", [])]
         other_tag_cat = next(c for c in cats_res["categories"] if c["id"] != food_cat["id"])
         st, reclassified, _ = req("POST", f"/api/admin/news/{lc_item['id']}/classify", {
             "primary_category_id": food_cat["id"],
@@ -220,11 +222,14 @@ def run_tests():
         }, extra_headers=admin_hdr)
         assert st == 200 and reclassified["item"]["classification_confidence"] == 1.0
         assert len(reclassified["item"]["tags"]) == 1
-        # Restore original confidence so admin queue stays populated for user demo
+        # Restore original category, tags & confidence so tests NEVER corrupt real article classifications!
+        from backend.models import NewsTag
         with get_session() as session:
             n = session.get(News, lc_item["id"])
             if n:
+                n.primary_category_id = orig_primary_id
                 n.classification_confidence = orig_conf
+                n.tag_links = [NewsTag(category_id=cid) for cid in orig_tag_ids]
         print("[PASS] 6. Admin password protection (401/200) & low-confidence classification review verified.")
 
         # 7. Trending Now (4 sections) & safety filter
@@ -302,12 +307,24 @@ def run_tests():
         })
         assert st_cr == 400 and "Crime excluded" in str(err_cr), (st_cr, err_cr)
 
-        # Verify Transport & Infrastructure classification (EN + BM) and no substring leak from crime/unrelated words
+        # Verify Transport & Infrastructure classification (EN + BM) and no incidental-landmark Food misclassification
         tr_cat, _, tr_conf = classify_categories(
             "ECRL and Johor-Singapore RTS Link railway station upgrades hit new milestone",
             "New commuter transit links and highway interchanges will ease congestion.",
         )
         assert tr_cat == "Transport & Infrastructure" and tr_conf >= 0.7, (tr_cat, tr_conf)
+
+        tree_cat, _, _ = classify_categories(
+            "Fallen tree damages three vehicles in Tawau",
+            "TAWAU: Three vehicles were damaged after a fallen tree crashed onto them along Jalan Kuhara, near Kedai Kopi Chui, on Tuesday evening. The Tawau Fire and Rescue Station dispatched personnel.",
+        )
+        assert tree_cat == "Environment", f"Expected Environment for fallen tree near Kedai Kopi, got {tree_cat}"
+
+        pwr_cat, _, _ = classify_categories(
+            "Sabah Electricity sets 6-day target to restore normal power supply",
+            "Customers at a restaurant in Sandakan make do with candles after the power outage. (Bernama pic) KOTA KINABALU: Sabah Electricity Sdn Bhd has set a six-day target to restore the 275kV transmission line.",
+        )
+        assert pwr_cat == "Transport & Infrastructure", f"Expected Transport & Infrastructure for power outage, got {pwr_cat}"
 
         from backend.location_matcher import is_crime_news
         for crime_t, crime_s in [
@@ -315,6 +332,7 @@ def run_tests():
             ("Man fined RM5,000 over 249 litres diesel", "A man was fined by the Sessions Court."),
             ("Former port officer acquitted of forgery charge", "Acquitted by the Sessions Court of forging documents."),
             ("11 motorcycles seized in Tuaran road operation", "Police seized 11 motorcycles and issued 34 summonses."),
+            ("Man hacked to death in 16-parang attack at Kuala Ketil eatery", "Police said four men attacked the victim with parangs."),
         ]:
             is_c, _ = is_crime_news(crime_t, crime_s)
             assert is_c, f"Expected crime news to be blocked: {crime_t}"
