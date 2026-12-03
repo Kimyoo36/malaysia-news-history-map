@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — Malaysia News History Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Inter:wght@400;500&display=swap" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5b79'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -149,6 +152,8 @@
     .hero-pane {
       background: linear-gradient(155deg, #0d3245 0%, #1d5b79 58%, #0e7490 100%);
       color: #ffffff;
+      font-family: "Inter", sans-serif;
+      font-weight: 400;
       padding: 38px 34px;
       display: flex;
       flex-direction: column;
@@ -185,28 +190,44 @@
       flex-shrink: 0;
     }
     .brand-title {
+      font-family: "Poppins", sans-serif;
       font-size: 18px;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: -0.01em;
       line-height: 1.2;
     }
     .brand-tag {
+      font-family: "Inter", sans-serif;
       font-size: 12px;
+      font-weight: 400;
       color: rgba(255, 255, 255, 0.78);
       margin-top: 2px;
     }
     .hero-heading {
-      margin: 0 0 12px;
-      font-size: 27px;
-      font-weight: 800;
-      line-height: 1.22;
+      margin: 0 0 6px;
+      font-family: "Poppins", sans-serif;
+      font-size: clamp(24px, 2.7vw, 31px);
+      font-weight: 700;
+      line-height: 1.2;
       letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .hero-subline {
+      margin: 0 0 18px;
+      font-family: "Inter", sans-serif;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: #bae6fd;
+      letter-spacing: 0.005em;
     }
     .hero-desc {
       margin: 0 0 24px;
+      font-family: "Inter", sans-serif;
       font-size: 14px;
-      line-height: 1.58;
-      color: rgba(255, 255, 255, 0.88);
+      font-weight: 400;
+      line-height: 1.6;
+      color: rgba(255, 255, 255, 0.9);
     }
     .stat-grid {
       display: grid;
@@ -221,13 +242,16 @@
       padding: 11px 13px;
     }
     .stat-num {
+      font-family: "Poppins", sans-serif;
       font-size: 18px;
-      font-weight: 800;
-      line-height: 1.1;
+      font-weight: 700;
+      line-height: 1.15;
     }
     .stat-lbl {
+      font-family: "Inter", sans-serif;
       font-size: 11.5px;
-      color: rgba(255, 255, 255, 0.82);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.84);
       margin-top: 3px;
     }
     .stakeholder-note {
@@ -567,7 +591,8 @@
     @media (max-width: 780px) {
       .auth-shell { grid-template-columns: 1fr; max-width: 470px; }
       .hero-pane { padding: 26px 24px; }
-      .hero-heading { font-size: 22px; }
+      .hero-heading { font-size: 24px; }
+      .hero-subline { font-size: 14px; }
       .form-pane { padding: 26px 22px 22px; }
     }
   </style>
@@ -598,7 +623,8 @@
           </div>
         </div>
 
-        <h1 class="hero-heading">Explore verified Malaysian news &amp; top-rated places across every district.</h1>
+        <h1 class="hero-heading">Kenali Malaysia, daerah demi daerah!</h1>
+        <p class="hero-subline">Discover Malaysia, district by district!</p>
         <p class="hero-desc">
           Sign in or create a free account to browse 100% real Malaysian news by district or state,
           discover 480 high-rated Food, Tourism &amp; Culture spots, and track live local weather.
