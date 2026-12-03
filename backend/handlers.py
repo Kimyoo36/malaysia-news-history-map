@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import hmac
 import io
 import json
+import secrets
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -39,7 +40,7 @@ from backend.config import (
 from backend.db import IS_SQLITE, get_session
 from backend.importer import auto_detect_needs_location_queue, run_live_import
 from backend.location_matcher import has_food_signal
-from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, Place, Search, User, View, utcnow
+from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, PasswordResetToken, Place, Search, User, View, utcnow
 from backend.search_utils import is_safe_search_keyword, match_fields_fuzzy, normalize_keyword
 from backend.validation import ValidationError, validate_and_build_news
 from backend.weather import get_batch_weather, get_weather_for_coords, get_weather_for_district
@@ -721,6 +722,121 @@ class AuthLogoutHandler(BaseAPIHandler):
         self.clear_cookie("user_session")
         self.clear_cookie("admin_session")
         self.write_json({"authenticated": False, "redirect": "/login"})
+
+
+class AuthForgotPasswordHandler(BaseAPIHandler):
+    """Generate a single-use 15-minute 6-digit reset code for a registered user account."""
+
+    def post(self):
+        try:
+            body = self.read_json_body()
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
+            return
+
+        email = normalize_email(str(body.get("email") or ""))
+        if not is_valid_email(email):
+            self.write_json({"error": "Please enter a valid email address."}, status_code=400)
+            return
+
+        with get_session() as session:
+            user = session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+            if not user:
+                self.write_json(
+                    {"error": "No account found with that email address. Try signing up first."},
+                    status_code=404,
+                )
+                return
+            if user.role == "admin":
+                self.write_json(
+                    {"error": "Admin passwords are managed by the platform owner (ADMIN_PASSWORD)."},
+                    status_code=403,
+                )
+                return
+
+            # Invalidate any prior unused reset codes for this user
+            prior_tokens = session.execute(
+                select(PasswordResetToken).where(
+                    PasswordResetToken.user_id == user.id,
+                    PasswordResetToken.used.is_(False),
+                )
+            ).scalars().all()
+            for t in prior_tokens:
+                t.used = True
+
+            code = f"{secrets.randbelow(900000) + 100000}"
+            now = utcnow()
+            session.add(PasswordResetToken(
+                user_id=user.id,
+                code=code,
+                expires_at=now + timedelta(minutes=15),
+                used=False,
+                created_at=now,
+            ))
+
+        self.write_json({
+            "ok": True,
+            "email": email,
+            "expires_minutes": 15,
+            "demo_reset_code": code,
+            "message": "Verification code generated (valid for 15 minutes). Enter the code below to set a new password.",
+        })
+
+
+class AuthResetPasswordHandler(BaseAPIHandler):
+    """Verify a 6-digit reset code and update the user's password."""
+
+    def post(self):
+        try:
+            body = self.read_json_body()
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
+            return
+
+        email = normalize_email(str(body.get("email") or ""))
+        code = str(body.get("code") or "").strip()
+        new_password = str(body.get("new_password") or "")
+
+        if not is_valid_email(email):
+            self.write_json({"error": "Please enter a valid email address."}, status_code=400)
+            return
+        if not code or len(code) != 6 or not code.isdigit():
+            self.write_json({"error": "Please enter the 6-digit verification code."}, status_code=400)
+            return
+        if len(new_password) < 6:
+            self.write_json({"error": "New password must be at least 6 characters long."}, status_code=400)
+            return
+
+        now = utcnow()
+        with get_session() as session:
+            user = session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+            if not user or user.role == "admin":
+                self.write_json({"error": "Invalid reset request."}, status_code=400)
+                return
+
+            token = session.execute(
+                select(PasswordResetToken)
+                .where(
+                    PasswordResetToken.user_id == user.id,
+                    PasswordResetToken.used.is_(False),
+                )
+                .order_by(PasswordResetToken.id.desc())
+            ).scalars().first()
+
+            if not token or token.expires_at < now or not hmac.compare_digest(token.code, code):
+                self.write_json(
+                    {"error": "Invalid or expired verification code. Please request a new code."},
+                    status_code=400,
+                )
+                return
+
+            user.password_hash = hash_password(new_password)
+            token.used = True
+
+        self.write_json({
+            "ok": True,
+            "message": "Your password has been updated! You can now sign in with your new password.",
+        })
 
 
 class AdminAuthStatusHandler(BaseAPIHandler):
@@ -2797,6 +2913,8 @@ def make_app() -> tornado.web.Application:
             (r"/api/auth/signup", AuthSignupHandler),
             (r"/api/auth/login", AuthLoginHandler),
             (r"/api/auth/logout", AuthLogoutHandler),
+            (r"/api/auth/forgot-password", AuthForgotPasswordHandler),
+            (r"/api/auth/reset-password", AuthResetPasswordHandler),
             (r"/api/geojson", GeoJSONHandler),
             (r"/api/geojson/states", StatesGeoJSONHandler),
             (r"/api/stream", LiveStreamHandler),

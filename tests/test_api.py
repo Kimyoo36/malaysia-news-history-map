@@ -484,7 +484,7 @@ def run_tests():
         st_idx2, _ = c_req("GET", "/")
         assert st_idx2 == 302
 
-        # Sign Up flow + duplicate check + cleanup
+        # Sign Up + Forgot/Reset Password flow + duplicate check + cleanup
         test_email = "test_citizen_signup@malaysiamap.my"
         try:
             st_su, su_res = c_req("POST", "/api/auth/signup", {
@@ -499,6 +499,43 @@ def run_tests():
                 "password": "password123",
             })
             assert st_dup == 409
+
+            # Admin account must not be reset via public user forgot-password
+            st_fp_adm, _ = c_req("POST", "/api/auth/forgot-password", {"email": DEMO_ADMIN_EMAIL})
+            assert st_fp_adm == 403
+
+            # Request 6-digit reset code for regular user
+            st_fp, fp_res = c_req("POST", "/api/auth/forgot-password", {"email": test_email})
+            assert st_fp == 200 and fp_res["ok"] and len(fp_res["demo_reset_code"]) == 6
+            reset_code = fp_res["demo_reset_code"]
+
+            # Wrong code rejected
+            st_bad, _ = c_req("POST", "/api/auth/reset-password", {
+                "email": test_email,
+                "code": "000000",
+                "new_password": "newpassword456",
+            })
+            assert st_bad == 400
+
+            # Valid code updates password
+            st_rp, rp_res = c_req("POST", "/api/auth/reset-password", {
+                "email": test_email,
+                "code": reset_code,
+                "new_password": "newpassword456",
+            })
+            assert st_rp == 200 and rp_res["ok"]
+
+            # Old password fails, new password works, code cannot be reused
+            st_old_pw, _ = c_req("POST", "/api/auth/login", {"email": test_email, "password": "password123"})
+            assert st_old_pw == 401
+            st_new_pw, _ = c_req("POST", "/api/auth/login", {"email": test_email, "password": "newpassword456"})
+            assert st_new_pw == 200
+            st_reuse, _ = c_req("POST", "/api/auth/reset-password", {
+                "email": test_email,
+                "code": reset_code,
+                "new_password": "anotherpassword",
+            })
+            assert st_reuse == 400
         finally:
             with get_session() as session:
                 u = session.execute(select(User).where(User.email == test_email)).scalar_one_or_none()

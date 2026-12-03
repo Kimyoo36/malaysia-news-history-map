@@ -516,6 +516,52 @@
       border-color: var(--accent);
       color: var(--accent);
     }
+    .field-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+    .field-label-row label {
+      margin-bottom: 0;
+    }
+    .link-inline {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .link-inline:hover {
+      text-decoration: underline;
+    }
+    .reset-code-banner {
+      background: #ecfeff;
+      border: 1px dashed #67e8f9;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      color: #155e75;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .reset-code-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      background: #ffffff;
+      border: 1px solid #a5f3fc;
+      border-radius: 7px;
+      padding: 3px 9px;
+      color: #0e7490;
+    }
     .hidden { display: none !important; }
 
     @media (max-width: 780px) {
@@ -615,7 +661,10 @@
             </div>
 
             <div class="field">
-              <label for="loginPassword">Password</label>
+              <div class="field-label-row">
+                <label for="loginPassword">Password</label>
+                <button type="button" class="link-inline" id="openForgotPwBtn">Forgot password?</button>
+              </div>
               <div class="input-wrap">
                 <input type="password" id="loginPassword" name="password" placeholder="Enter your password" autocomplete="current-password" required />
                 <button type="button" class="toggle-pw" data-toggle-pw="loginPassword">Show</button>
@@ -668,6 +717,54 @@
 
             <button type="submit" class="btn btn-primary btn-full" id="signupSubmitBtn">Create Account &amp; Enter Map</button>
           </form>
+
+          <!-- Forgot / Reset Password Flow (Step 1: Request Code -> Step 2: Create New Password) -->
+          <div id="forgotPwSection" class="hidden">
+            <h2 class="panel-title">Reset your password</h2>
+            <p class="panel-sub">Enter your account email to get a 6-digit verification code and create a new password.</p>
+
+            <form id="forgotRequestForm" novalidate>
+              <div class="field">
+                <label for="forgotEmail">Account email address</label>
+                <input type="email" id="forgotEmail" placeholder="you@example.com" autocomplete="email" required />
+              </div>
+              <button type="submit" class="btn btn-primary btn-full" id="forgotRequestBtn">Send 6-Digit Reset Code</button>
+            </form>
+
+            <form id="resetConfirmForm" class="hidden" novalidate>
+              <div class="reset-code-banner" id="demoCodeBanner">
+                <div>
+                  <div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.8">Verification Code (15 min)</div>
+                  <span class="reset-code-pill" id="demoCodeValue">------</span>
+                </div>
+                <button type="button" class="btn btn-soft" id="autoFillResetCodeBtn">Auto-fill Code</button>
+              </div>
+
+              <div class="field">
+                <label for="resetCodeInput">6-digit verification code</label>
+                <input type="text" id="resetCodeInput" inputmode="numeric" maxlength="6" placeholder="e.g. 482913" required />
+              </div>
+
+              <div class="field">
+                <label for="resetNewPassword">New password (min 6 characters)</label>
+                <div class="input-wrap">
+                  <input type="password" id="resetNewPassword" placeholder="Create a new password" autocomplete="new-password" required />
+                  <button type="button" class="toggle-pw" data-toggle-pw="resetNewPassword">Show</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="resetConfirmPassword">Confirm new password</label>
+                <input type="password" id="resetConfirmPassword" placeholder="Re-enter new password" autocomplete="new-password" required />
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-full" id="resetConfirmBtn">Save New Password</button>
+            </form>
+
+            <div style="margin-top:12px;text-align:center">
+              <button type="button" class="link-inline" id="backFromForgotBtn">&larr; Back to Sign In</button>
+            </div>
+          </div>
         </div>
 
         <!-- ADMIN LOGIN MODE (Opened via small Admin Login button on the same page) -->
@@ -740,7 +837,12 @@
       const tabSignupBtn = document.getElementById("tabSignupBtn");
       const loginForm = document.getElementById("loginForm");
       const signupForm = document.getElementById("signupForm");
+      const forgotPwSection = document.getElementById("forgotPwSection");
+      const forgotRequestForm = document.getElementById("forgotRequestForm");
+      const resetConfirmForm = document.getElementById("resetConfirmForm");
       const adminLoginForm = document.getElementById("adminLoginForm");
+      let activeResetEmail = "";
+      let activeDemoResetCode = "";
       const switchToAdminBtn = document.getElementById("switchToAdminBtn");
       const backToUserBtn = document.getElementById("backToUserBtn");
       const footerHintText = document.getElementById("footerHintText");
@@ -766,12 +868,20 @@
       function setUserTab(tab) {
         clearAlerts();
         const isLogin = tab === "login";
+        const isForgot = tab === "forgot";
         tabLoginBtn.classList.toggle("active", isLogin);
-        tabSignupBtn.classList.toggle("active", !isLogin);
+        tabSignupBtn.classList.toggle("active", tab === "signup");
         tabLoginBtn.setAttribute("aria-selected", String(isLogin));
-        tabSignupBtn.setAttribute("aria-selected", String(!isLogin));
+        tabSignupBtn.setAttribute("aria-selected", String(tab === "signup"));
         loginForm.classList.toggle("hidden", !isLogin);
-        signupForm.classList.toggle("hidden", isLogin);
+        signupForm.classList.toggle("hidden", tab !== "signup");
+        forgotPwSection.classList.toggle("hidden", !isForgot);
+        if (isForgot) {
+          forgotRequestForm.classList.remove("hidden");
+          resetConfirmForm.classList.add("hidden");
+          const currentEmail = document.getElementById("loginEmail").value.trim();
+          if (currentEmail) document.getElementById("forgotEmail").value = currentEmail;
+        }
       }
 
       function setMode(mode) {
@@ -798,6 +908,79 @@
 
       tabLoginBtn.addEventListener("click", () => setUserTab("login"));
       tabSignupBtn.addEventListener("click", () => setUserTab("signup"));
+      document.getElementById("openForgotPwBtn").addEventListener("click", () => setUserTab("forgot"));
+      document.getElementById("backFromForgotBtn").addEventListener("click", () => setUserTab("login"));
+
+      forgotRequestForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("forgotEmail").value.trim();
+        if (!email) {
+          showMsg(userErr, "Please enter your account email address.");
+          return;
+        }
+        const btn = document.getElementById("forgotRequestBtn");
+        btn.disabled = true;
+        try {
+          const data = await postJson("/api/auth/forgot-password", { email });
+          activeResetEmail = data.email || email;
+          activeDemoResetCode = data.demo_reset_code || "";
+          document.getElementById("demoCodeValue").textContent = activeDemoResetCode || "------";
+          document.getElementById("resetCodeInput").value = "";
+          document.getElementById("resetNewPassword").value = "";
+          document.getElementById("resetConfirmPassword").value = "";
+          forgotRequestForm.classList.add("hidden");
+          resetConfirmForm.classList.remove("hidden");
+          showMsg(userOk, data.message || "Verification code sent! Enter it below to set a new password.");
+        } catch (err) {
+          showMsg(userErr, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("autoFillResetCodeBtn").addEventListener("click", () => {
+        if (activeDemoResetCode) {
+          document.getElementById("resetCodeInput").value = activeDemoResetCode;
+          document.getElementById("resetNewPassword").focus();
+        }
+      });
+
+      resetConfirmForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const code = document.getElementById("resetCodeInput").value.trim();
+        const new_password = document.getElementById("resetNewPassword").value;
+        const confirm = document.getElementById("resetConfirmPassword").value;
+        if (!code || code.length !== 6) {
+          showMsg(userErr, "Please enter the 6-digit verification code.");
+          return;
+        }
+        if (new_password.length < 6) {
+          showMsg(userErr, "New password must be at least 6 characters.");
+          return;
+        }
+        if (new_password !== confirm) {
+          showMsg(userErr, "New passwords do not match.");
+          return;
+        }
+        const btn = document.getElementById("resetConfirmBtn");
+        btn.disabled = true;
+        try {
+          const data = await postJson("/api/auth/reset-password", {
+            email: activeResetEmail,
+            code,
+            new_password,
+          });
+          setUserTab("login");
+          document.getElementById("loginEmail").value = activeResetEmail;
+          document.getElementById("loginPassword").value = "";
+          showMsg(userOk, data.message || "Password updated! Sign in with your new password.");
+          document.getElementById("loginPassword").focus();
+        } catch (err) {
+          showMsg(userErr, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
       switchToAdminBtn.addEventListener("click", () => setMode("admin"));
       backToUserBtn.addEventListener("click", () => {
         setMode("user");
