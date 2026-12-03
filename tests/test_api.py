@@ -1,6 +1,7 @@
 """Comprehensive end-to-end verification tests for Malaysia News History Map v3
 (9 tables, 3 groups, 13 categories, secondary tags, Food-only toggle, primary-only
 mode, district top_category & category_breakdown, low-confidence review, FTS5 <300ms)."""
+import http.cookiejar
 import json
 from pathlib import Path
 import sys
@@ -13,15 +14,22 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, select, text
 import tornado.httpserver
 import tornado.ioloop
 
+from backend.auth import (
+    DEMO_ADMIN_EMAIL,
+    DEMO_ADMIN_PASSWORD,
+    DEMO_USER_EMAIL,
+    DEMO_USER_PASSWORD,
+    ensure_demo_accounts,
+)
 from backend.config import ADMIN_PASSWORD
 from backend.db import engine, get_session, init_db
 from backend.handlers import make_app
 from backend.location_matcher import LocationMatcher, classify_categories
-from backend.models import News, Search
+from backend.models import News, Search, User
 from backend.search_utils import is_safe_search_keyword
 from scripts.seed_db import seed_database
 from scripts.seed_places import seed_places
@@ -58,13 +66,14 @@ def run_tests():
     init_db()
     seed_database(seed_samples=False)
     seed_places()
+    ensure_demo_accounts()
 
-    # 1. Verify all 10 tables (incl. places), privacy columns, required indexes & FTS5 full-text index
+    # 1. Verify all 11 tables (incl. places & users), privacy columns, required indexes & FTS5 full-text index
     insp = inspect(engine)
     tables = set(insp.get_table_names())
     required_tables = {
         "districts", "category_groups", "categories", "news", "news_tags",
-        "views", "searches", "weather_cache", "import_log", "places",
+        "views", "searches", "weather_cache", "import_log", "places", "users",
     }
     assert required_tables.issubset(tables), f"Missing tables: {required_tables - tables}"
     assert "news_fts" in tables, "Missing FTS5 full-text index"
@@ -422,6 +431,88 @@ def run_tests():
             f"[PASS] 10. Top Places ({places_all['total']} across 16 states), Timeline ({ms_tl:.1f}ms), "
             f"CSV/JSON Export, & Bahasa Melayu classifier verified."
         )
+
+        # 11. Login / Sign Up Gate, Small Admin Login Access & Both Stakeholder Demo Accounts
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req_obj, fp, code, msg, headers, newurl):
+                return None
+
+        no_redir_opener = urllib.request.build_opener(_NoRedirect())
+        try:
+            no_redir_opener.open(BASE + "/")
+            raise AssertionError("Expected unauthenticated GET / to redirect to /login")
+        except urllib.error.HTTPError as e:
+            assert e.code == 302 and e.headers.get("Location") == "/login", (e.code, e.headers.get("Location"))
+
+        st_lp, lp_html, _ = req("GET", "/login")
+        assert st_lp == 200 and "Admin Login" in str(lp_html) and DEMO_USER_EMAIL in str(lp_html) and DEMO_ADMIN_EMAIL in str(lp_html)
+
+        # Cookie-enabled session tests for Demo Public User, New Sign Up, and Demo Admin
+        jar = http.cookiejar.CookieJar()
+        cookie_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _NoRedirect())
+
+        def c_req(method, path, body=None):
+            data = json.dumps(body).encode("utf-8") if body is not None else None
+            hdrs = {"Content-Type": "application/json"} if body is not None else {}
+            r = urllib.request.Request(BASE + path, data=data, headers=hdrs, method=method)
+            try:
+                with cookie_opener.open(r, timeout=10) as resp:
+                    raw = resp.read().decode("utf-8")
+                    ct = resp.headers.get("Content-Type", "")
+                    return resp.status, (json.loads(raw) if "json" in ct else raw)
+            except urllib.error.HTTPError as exc:
+                raw = exc.read().decode("utf-8")
+                try:
+                    return exc.code, json.loads(raw)
+                except Exception:
+                    return exc.code, raw
+
+        # Demo Public User login
+        st_ul, ul_res = c_req("POST", "/api/auth/login", {"email": DEMO_USER_EMAIL, "password": DEMO_USER_PASSWORD})
+        assert st_ul == 200 and ul_res["authenticated"] and ul_res["user"]["role"] == "user"
+        st_idx, idx_html = c_req("GET", "/")
+        assert st_idx == 200 and "Malaysia News History Map" in str(idx_html)
+        st_me, me_res = c_req("GET", "/api/auth/me")
+        assert st_me == 200 and me_res["authenticated"] and me_res["is_admin"] is False
+
+        # Logout restores gate
+        st_lo, _ = c_req("POST", "/api/auth/logout", {})
+        assert st_lo == 200
+        st_idx2, _ = c_req("GET", "/")
+        assert st_idx2 == 302
+
+        # Sign Up flow + duplicate check + cleanup
+        test_email = "test_citizen_signup@malaysiamap.my"
+        try:
+            st_su, su_res = c_req("POST", "/api/auth/signup", {
+                "full_name": "Aina Citizen",
+                "email": test_email,
+                "password": "password123",
+            })
+            assert st_su == 201 and su_res["authenticated"] and su_res["user"]["email"] == test_email
+            st_dup, _ = c_req("POST", "/api/auth/signup", {
+                "full_name": "Aina Duplicate",
+                "email": test_email,
+                "password": "password123",
+            })
+            assert st_dup == 409
+        finally:
+            with get_session() as session:
+                u = session.execute(select(User).where(User.email == test_email)).scalar_one_or_none()
+                if u:
+                    session.delete(u)
+
+        # Demo Admin login via Admin Login endpoint
+        st_al, al_res = c_req("POST", "/api/admin/auth/login", {
+            "email": DEMO_ADMIN_EMAIL,
+            "password": DEMO_ADMIN_PASSWORD,
+        })
+        assert st_al == 200 and al_res["authenticated"] and al_res["is_admin"] is True
+        st_adm_api, _ = c_req("GET", "/api/admin/low-confidence")
+        assert st_adm_api == 200
+        st_idx3, _ = c_req("GET", "/")
+        assert st_idx3 == 200
+        print("[PASS] 11. Login/Sign-Up gate, Admin Login button, Demo Citizen & Demo Admin auth flows verified.")
 
     finally:
         if server:

@@ -356,12 +356,20 @@
   <div id="adminLoginOverlay" class="login-overlay" role="dialog" aria-modal="true" aria-labelledby="adminLoginTitle">
     <form id="adminLoginForm" class="login-card">
       <h2 id="adminLoginTitle">Owner Admin Sign In</h2>
-      <p>Enter your admin password to manage rejected articles, low-confidence classifications, and live imports. (Set via <code>ADMIN_PASSWORD</code> env var.)</p>
+      <p>Sign in with your admin credentials to manage rejected articles, District vs State scope, categories, and live imports.</p>
       <div id="adminLoginErr" class="login-err"></div>
+      <input type="email" id="adminEmailInput" placeholder="Admin email (admin@malaysiamap.my)" value="admin@malaysiamap.my" autocomplete="username" />
       <input type="password" id="adminPasswordInput" placeholder="Admin password" autocomplete="current-password" required />
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <a href="/" class="btn btn-outline">Back to Map</a>
-        <button type="submit" class="btn btn-primary" id="adminLoginSubmitBtn">Sign In</button>
+      <div style="background:var(--surface-2);border:1px dashed var(--border);border-radius:8px;padding:9px 11px;font-size:12px;color:var(--muted);margin-bottom:12px;">
+        <strong>Demo Admin:</strong> <code>admin@malaysiamap.my</code> / <code>malaysia2026</code>
+        <button type="button" id="fillAdminDemoBtn" class="btn btn-outline btn-sm" style="margin-left:8px;height:26px;font-size:11.5px;">Fill Demo</button>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+        <a href="/login?switch=1" class="btn btn-outline btn-sm">&larr; Login Page</a>
+        <div style="display:flex;gap:8px">
+          <a href="/" class="btn btn-outline">Back to Map</a>
+          <button type="submit" class="btn btn-primary" id="adminLoginSubmitBtn">Sign In</button>
+        </div>
       </div>
     </form>
   </div>
@@ -1017,6 +1025,15 @@
         }
       }
 
+      const fillAdminDemoBtn = document.getElementById("fillAdminDemoBtn");
+      if (fillAdminDemoBtn) {
+        fillAdminDemoBtn.addEventListener("click", () => {
+          const emailIn = document.getElementById("adminEmailInput");
+          if (emailIn) emailIn.value = "admin@malaysiamap.my";
+          document.getElementById("adminPasswordInput").value = "malaysia2026";
+        });
+      }
+
       document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const errEl = document.getElementById("adminLoginErr");
@@ -1025,11 +1042,12 @@
         btn.disabled = true;
         btn.textContent = "Signing in…";
         try {
+          const email = (document.getElementById("adminEmailInput")?.value || "").trim();
           const pw = document.getElementById("adminPasswordInput").value;
           const res = await fetch("/api/admin/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password: pw }),
+            body: JSON.stringify({ email, password: pw }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "Sign in failed");
@@ -1046,7 +1064,7 @@
 
       document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
         await fetch("/api/admin/auth/logout", { method: "POST" });
-        await checkAuthAndBoot();
+        window.location.href = "/login";
       });
 
       checkAuthAndBoot();

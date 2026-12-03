@@ -3105,6 +3105,39 @@
       `Every real article requires a valid URL and a date within the rolling 5-year window (${bounds.min} to ${bounds.max}). Leave District empty to route to the Admin review queue.`;
   }
 
+  async function loadCurrentUserAccount() {
+    try {
+      const me = await apiGet("/api/auth/me");
+      const chip = document.getElementById("userAccountChip");
+      const nameEl = document.getElementById("userAccountName");
+      const roleEl = document.getElementById("userRoleTag");
+      const adminBtn = document.getElementById("adminLinkBtn");
+      if (me && me.authenticated && me.user) {
+        if (nameEl) nameEl.textContent = me.user.full_name || me.user.email || "User";
+        const isAdmin = me.user.role === "admin" || me.is_admin;
+        if (roleEl) {
+          roleEl.textContent = isAdmin ? "Admin" : "User";
+          roleEl.classList.toggle("admin", isAdmin);
+        }
+        if (chip) chip.classList.remove("hidden");
+        if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin);
+      }
+    } catch (_err) {
+      // Non-fatal UI enhancement
+    }
+    const signOutBtn = document.getElementById("signOutBtn");
+    if (signOutBtn && !signOutBtn.dataset.bound) {
+      signOutBtn.dataset.bound = "1";
+      signOutBtn.addEventListener("click", async () => {
+        signOutBtn.disabled = true;
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } catch (_err) {}
+        window.location.href = "/login";
+      });
+    }
+  }
+
   // --------------------------------------------------------------------------
   // Bootstrap
   // --------------------------------------------------------------------------
@@ -3113,6 +3146,7 @@
     initWeatherFxToggle();
     initMap();
     bindControls();
+    loadCurrentUserAccount();
 
     document.getElementById("scopeDistrictBtn").disabled = true;
 

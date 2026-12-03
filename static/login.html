@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Malaysia News History Map</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5b79'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #edf2f4;
+      --surface: #ffffff;
+      --surface-2: #f4f7f8;
+      --border: #d5dfe4;
+      --text: #13222b;
+      --muted: #526570;
+      --accent: #1d5b79;
+      --accent-hover: #14435a;
+      --accent-soft: #e6f2f7;
+      --admin: #4338ca;
+      --admin-hover: #3730a3;
+      --admin-soft: #eef2ff;
+      --ok-bg: #dcfce7;
+      --ok-text: #14532d;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(29, 91, 121, 0.14), transparent 42%),
+        radial-gradient(circle at 88% 82%, rgba(14, 116, 144, 0.12), transparent 44%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .auth-shell {
+      width: 100%;
+      max-width: 960px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 22px 54px rgba(15, 36, 48, 0.12);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+    }
+    /* Left Hero Panel */
+    .hero-pane {
+      background: linear-gradient(155deg, #0d3245 0%, #1d5b79 58%, #0e7490 100%);
+      color: #ffffff;
+      padding: 38px 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-pane::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+      background-size: 22px 22px;
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .hero-content { position: relative; z-index: 1; }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+    .brand-tag {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.78);
+      margin-top: 2px;
+    }
+    .hero-heading {
+      margin: 0 0 12px;
+      font-size: 27px;
+      font-weight: 800;
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+    }
+    .hero-desc {
+      margin: 0 0 24px;
+      font-size: 14px;
+      line-height: 1.58;
+      color: rgba(255, 255, 255, 0.88);
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .stat-box {
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 11px;
+      padding: 11px 13px;
+    }
+    .stat-num {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .stat-lbl {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.82);
+      margin-top: 3px;
+    }
+    .stakeholder-note {
+      position: relative;
+      z-index: 1;
+      background: rgba(8, 28, 39, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 13px 15px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .stakeholder-note strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12.5px;
+      color: #fde68a;
+    }
+    .cred-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: #e0f2fe;
+    }
+
+    /* Right Auth Panel */
+    .form-pane {
+      padding: 34px 34px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 22px;
+    }
+    .tab-btn {
+      height: 36px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 2px 6px rgba(15, 36, 48, 0.08);
+    }
+    .panel-title {
+      margin: 0 0 4px;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .panel-sub {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .admin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--admin-soft);
+      color: var(--admin);
+      border: 1px solid #c7d2fe;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 5px;
+      color: var(--text);
+    }
+    .input-wrap {
+      position: relative;
+    }
+    .field input {
+      width: 100%;
+      height: 41px;
+      padding: 0 13px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 14px;
+      color: var(--text);
+      background: var(--surface);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 91, 121, 0.14);
+    }
+    .admin-mode .field input:focus {
+      border-color: var(--admin);
+      box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.14);
+    }
+    .toggle-pw {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 42px;
+      padding: 0 16px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-full { width: 100%; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-admin { background: var(--admin); color: #fff; }
+    .btn-admin:hover:not(:disabled) { background: var(--admin-hover); }
+    .btn-soft {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: #c3dfe9;
+      height: 33px;
+      font-size: 12.5px;
+      padding: 0 11px;
+    }
+    .btn-soft:hover:not(:disabled) { background: #d4eaf3; }
+    .btn-soft-admin {
+      background: var(--admin-soft);
+      color: var(--admin);
+      border-color: #c7d2fe;
+      height: 33px;
+      font-size: 12.5px;
+      padding: 0 11px;
+    }
+    .btn-soft-admin:hover:not(:disabled) { background: #e0e7ff; }
+    .btn-outline-sm {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      height: 33px;
+      font-size: 12.5px;
+      padding: 0 11px;
+    }
+    .btn-outline-sm:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+    .alert {
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert-err { background: var(--err-bg); color: var(--err-text); border: 1px solid #fecaca; }
+    .alert-ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid #bbf7d0; }
+
+    .demo-box {
+      margin-top: 16px;
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      border-radius: 11px;
+      padding: 12px 13px;
+    }
+    .demo-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .demo-box-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .demo-creds {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 9px;
+      line-height: 1.45;
+    }
+    .demo-creds code {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 11.5px;
+      color: var(--text);
+    }
+    .demo-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Footer bar with the small Admin Login button on the same page */
+    .pane-footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .footer-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .btn-admin-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid #c7d2fe;
+      background: var(--admin-soft);
+      color: var(--admin);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-admin-mini:hover {
+      background: var(--admin);
+      color: #ffffff;
+      border-color: var(--admin);
+    }
+    .btn-back-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-back-mini:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .hidden { display: none !important; }
+
+    @media (max-width: 780px) {
+      .auth-shell { grid-template-columns: 1fr; max-width: 470px; }
+      .hero-pane { padding: 26px 24px; }
+      .hero-heading { font-size: 22px; }
+      .form-pane { padding: 26px 22px 22px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="auth-shell" role="main">
+    <!-- Left Hero / Platform Overview -->
+    <section class="hero-pane" aria-label="Platform overview">
+      <div class="hero-content">
+        <div class="brand-row">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">Malaysia News History Map</div>
+            <div class="brand-tag">Interactive District &amp; State Intelligence</div>
+          </div>
+        </div>
+
+        <h1 class="hero-heading">Explore verified Malaysian news &amp; top-rated places across every district.</h1>
+        <p class="hero-desc">
+          Sign in or create a free account to browse 100% real Malaysian news by district or state,
+          discover 480 high-rated Food, Tourism &amp; Culture spots, and track live local weather.
+        </p>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-num">160 Districts</div>
+            <div class="stat-lbl">All 16 States &amp; Territories</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">1,200+ Real</div>
+            <div class="stat-lbl">Verified MY News · 0 Sample</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">480 Places</div>
+            <div class="stat-lbl">3+ Top Food, Tourism &amp; Culture</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">13 Categories</div>
+            <div class="stat-lbl">Zero Politics · Zero Crime</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stakeholder-note">
+        <strong>Demo Accounts (Both Stakeholders)</strong>
+        <div class="cred-line">
+          <span>Public User:</span>
+          <span>user@malaysiamap.my / demo1234</span>
+        </div>
+        <div class="cred-line">
+          <span>Admin Owner:</span>
+          <span>admin@malaysiamap.my / malaysia2026</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Interactive Auth Card -->
+    <section class="form-pane" id="authPane" aria-label="Account authentication">
+      <div>
+        <!-- USER MODE: Login & Sign Up Tabs -->
+        <div id="userAuthSection">
+          <div class="tabs" role="tablist" aria-label="User login or sign up">
+            <button type="button" class="tab-btn active" id="tabLoginBtn" role="tab" aria-selected="true">Sign In</button>
+            <button type="button" class="tab-btn" id="tabSignupBtn" role="tab" aria-selected="false">Sign Up</button>
+          </div>
+
+          <div class="alert alert-err" id="userErrBox" role="alert"></div>
+          <div class="alert alert-ok" id="userOkBox" role="status"></div>
+
+          <!-- User Sign In Form -->
+          <form id="loginForm" novalidate>
+            <h2 class="panel-title">Welcome back</h2>
+            <p class="panel-sub">Sign in with your account to open the Malaysia News History Map.</p>
+
+            <div class="field">
+              <label for="loginEmail">Email address</label>
+              <input type="email" id="loginEmail" name="email" placeholder="you@example.com" autocomplete="email" required />
+            </div>
+
+            <div class="field">
+              <label for="loginPassword">Password</label>
+              <div class="input-wrap">
+                <input type="password" id="loginPassword" name="password" placeholder="Enter your password" autocomplete="current-password" required />
+                <button type="button" class="toggle-pw" data-toggle-pw="loginPassword">Show</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Sign In to Map</button>
+
+            <div class="demo-box">
+              <div class="demo-box-head">
+                <span class="demo-box-title">Demo Account · Public User</span>
+              </div>
+              <div class="demo-creds">
+                Email: <code>user@malaysiamap.my</code> &nbsp; Password: <code>demo1234</code>
+              </div>
+              <div class="demo-actions">
+                <button type="button" class="btn btn-outline-sm" id="fillDemoUserBtn">Fill Credentials</button>
+                <button type="button" class="btn btn-soft" id="instantDemoUserBtn">Instant Demo User Login &rarr;</button>
+              </div>
+            </div>
+          </form>
+
+          <!-- User Sign Up Form -->
+          <form id="signupForm" class="hidden" novalidate>
+            <h2 class="panel-title">Create your account</h2>
+            <p class="panel-sub">Register in seconds to explore Malaysian district news and curated places.</p>
+
+            <div class="field">
+              <label for="signupName">Full name</label>
+              <input type="text" id="signupName" name="full_name" placeholder="e.g. Aina Rahman" autocomplete="name" required />
+            </div>
+
+            <div class="field">
+              <label for="signupEmail">Email address</label>
+              <input type="email" id="signupEmail" name="email" placeholder="you@example.com" autocomplete="email" required />
+            </div>
+
+            <div class="field">
+              <label for="signupPassword">Password (min 6 characters)</label>
+              <div class="input-wrap">
+                <input type="password" id="signupPassword" name="password" placeholder="Create a password" autocomplete="new-password" required />
+                <button type="button" class="toggle-pw" data-toggle-pw="signupPassword">Show</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="signupConfirm">Confirm password</label>
+              <input type="password" id="signupConfirm" name="confirm_password" placeholder="Re-enter your password" autocomplete="new-password" required />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full" id="signupSubmitBtn">Create Account &amp; Enter Map</button>
+          </form>
+        </div>
+
+        <!-- ADMIN LOGIN MODE (Opened via small Admin Login button on the same page) -->
+        <div id="adminAuthSection" class="hidden">
+          <div class="admin-badge">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Owner / Admin Portal
+          </div>
+          <h2 class="panel-title">Admin Login</h2>
+          <p class="panel-sub">Sign in to manage rejected news, District vs State scope, categories, and live feeds.</p>
+
+          <div class="alert alert-err" id="adminErrBox" role="alert"></div>
+          <div class="alert alert-ok" id="adminOkBox" role="status"></div>
+
+          <form id="adminLoginForm" novalidate>
+            <div class="field">
+              <label for="adminEmail">Admin email</label>
+              <input type="email" id="adminEmail" name="email" placeholder="admin@malaysiamap.my" autocomplete="username" required />
+            </div>
+
+            <div class="field">
+              <label for="adminPassword">Admin password</label>
+              <div class="input-wrap">
+                <input type="password" id="adminPassword" name="password" placeholder="Enter admin password" autocomplete="current-password" required />
+                <button type="button" class="toggle-pw" data-toggle-pw="adminPassword">Show</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-admin btn-full" id="adminSubmitBtn">Sign In to Admin Dashboard</button>
+
+            <div class="demo-box">
+              <div class="demo-box-head">
+                <span class="demo-box-title">Demo Account · Admin Stakeholder</span>
+              </div>
+              <div class="demo-creds">
+                Email: <code>admin@malaysiamap.my</code> &nbsp; Password: <code>malaysia2026</code>
+              </div>
+              <div class="demo-actions">
+                <button type="button" class="btn btn-outline-sm" id="fillDemoAdminBtn">Fill Credentials</button>
+                <button type="button" class="btn btn-soft-admin" id="instantDemoAdminBtn">Instant Demo Admin Login &rarr;</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Footer with small Admin Login access button on the SAME page -->
+      <div class="pane-footer">
+        <span class="footer-hint" id="footerHintText">Platform owner or moderator?</span>
+        <button type="button" class="btn-admin-mini" id="switchToAdminBtn" title="Switch to Admin Login">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Admin Login
+        </button>
+        <button type="button" class="btn-back-mini hidden" id="backToUserBtn">
+          &larr; Back to User Login
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const DEMO_USER = { email: "user@malaysiamap.my", password: "demo1234" };
+      const DEMO_ADMIN = { email: "admin@malaysiamap.my", password: "malaysia2026" };
+
+      const authPane = document.getElementById("authPane");
+      const userSection = document.getElementById("userAuthSection");
+      const adminSection = document.getElementById("adminAuthSection");
+      const tabLoginBtn = document.getElementById("tabLoginBtn");
+      const tabSignupBtn = document.getElementById("tabSignupBtn");
+      const loginForm = document.getElementById("loginForm");
+      const signupForm = document.getElementById("signupForm");
+      const adminLoginForm = document.getElementById("adminLoginForm");
+      const switchToAdminBtn = document.getElementById("switchToAdminBtn");
+      const backToUserBtn = document.getElementById("backToUserBtn");
+      const footerHintText = document.getElementById("footerHintText");
+
+      const userErr = document.getElementById("userErrBox");
+      const userOk = document.getElementById("userOkBox");
+      const adminErr = document.getElementById("adminErrBox");
+      const adminOk = document.getElementById("adminOkBox");
+
+      function clearAlerts() {
+        [userErr, userOk, adminErr, adminOk].forEach((el) => {
+          el.textContent = "";
+          el.classList.remove("show");
+        });
+      }
+
+      function showMsg(el, msg) {
+        clearAlerts();
+        el.textContent = msg;
+        el.classList.add("show");
+      }
+
+      function setUserTab(tab) {
+        clearAlerts();
+        const isLogin = tab === "login";
+        tabLoginBtn.classList.toggle("active", isLogin);
+        tabSignupBtn.classList.toggle("active", !isLogin);
+        tabLoginBtn.setAttribute("aria-selected", String(isLogin));
+        tabSignupBtn.setAttribute("aria-selected", String(!isLogin));
+        loginForm.classList.toggle("hidden", !isLogin);
+        signupForm.classList.toggle("hidden", isLogin);
+      }
+
+      function setMode(mode) {
+        clearAlerts();
+        const isAdmin = mode === "admin";
+        authPane.classList.toggle("admin-mode", isAdmin);
+        userSection.classList.toggle("hidden", isAdmin);
+        adminSection.classList.toggle("hidden", !isAdmin);
+        switchToAdminBtn.classList.toggle("hidden", isAdmin);
+        backToUserBtn.classList.toggle("hidden", !isAdmin);
+        footerHintText.textContent = isAdmin ? "Not an admin?" : "Platform owner or moderator?";
+      }
+
+      // Show/hide password toggles
+      document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const input = document.getElementById(btn.dataset.togglePw);
+          if (!input) return;
+          const isPw = input.type === "password";
+          input.type = isPw ? "text" : "password";
+          btn.textContent = isPw ? "Hide" : "Show";
+        });
+      });
+
+      tabLoginBtn.addEventListener("click", () => setUserTab("login"));
+      tabSignupBtn.addEventListener("click", () => setUserTab("signup"));
+      switchToAdminBtn.addEventListener("click", () => setMode("admin"));
+      backToUserBtn.addEventListener("click", () => {
+        setMode("user");
+        setUserTab("login");
+      });
+
+      async function postJson(url, payload) {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Authentication failed.");
+        return data;
+      }
+
+      async function doUserLogin(email, password) {
+        const btn = document.getElementById("loginSubmitBtn");
+        btn.disabled = true;
+        try {
+          const data = await postJson("/api/auth/login", { email, password });
+          showMsg(userOk, `Signed in as ${data.user?.full_name || "User"}! Redirecting...`);
+          window.location.href = data.redirect || "/";
+        } catch (err) {
+          showMsg(userErr, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function doAdminLogin(email, password) {
+        const btn = document.getElementById("adminSubmitBtn");
+        btn.disabled = true;
+        try {
+          const data = await postJson("/api/admin/auth/login", { email, password });
+          showMsg(adminOk, "Admin authenticated! Opening Owner Admin Dashboard...");
+          window.location.href = data.redirect || "/admin";
+        } catch (err) {
+          showMsg(adminErr, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      loginForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        if (!email || !password) {
+          showMsg(userErr, "Please enter both email and password.");
+          return;
+        }
+        doUserLogin(email, password);
+      });
+
+      signupForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const full_name = document.getElementById("signupName").value.trim();
+        const email = document.getElementById("signupEmail").value.trim();
+        const password = document.getElementById("signupPassword").value;
+        const confirm = document.getElementById("signupConfirm").value;
+
+        if (full_name.length < 2) {
+          showMsg(userErr, "Please enter your full name.");
+          return;
+        }
+        if (!email) {
+          showMsg(userErr, "Please enter a valid email address.");
+          return;
+        }
+        if (password.length < 6) {
+          showMsg(userErr, "Password must be at least 6 characters.");
+          return;
+        }
+        if (password !== confirm) {
+          showMsg(userErr, "Passwords do not match.");
+          return;
+        }
+
+        const btn = document.getElementById("signupSubmitBtn");
+        btn.disabled = true;
+        try {
+          const data = await postJson("/api/auth/signup", { full_name, email, password });
+          showMsg(userOk, `Welcome, ${data.user?.full_name || full_name}! Opening map...`);
+          window.location.href = data.redirect || "/";
+        } catch (err) {
+          showMsg(userErr, err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      adminLoginForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const email = document.getElementById("adminEmail").value.trim();
+        const password = document.getElementById("adminPassword").value;
+        if (!password) {
+          showMsg(adminErr, "Please enter the admin password.");
+          return;
+        }
+        doAdminLogin(email, password);
+      });
+
+      // Demo stakeholder quick-fill & 1-click instant login buttons
+      document.getElementById("fillDemoUserBtn").addEventListener("click", () => {
+        document.getElementById("loginEmail").value = DEMO_USER.email;
+        document.getElementById("loginPassword").value = DEMO_USER.password;
+      });
+      document.getElementById("instantDemoUserBtn").addEventListener("click", () => {
+        document.getElementById("loginEmail").value = DEMO_USER.email;
+        document.getElementById("loginPassword").value = DEMO_USER.password;
+        doUserLogin(DEMO_USER.email, DEMO_USER.password);
+      });
+
+      document.getElementById("fillDemoAdminBtn").addEventListener("click", () => {
+        document.getElementById("adminEmail").value = DEMO_ADMIN.email;
+        document.getElementById("adminPassword").value = DEMO_ADMIN.password;
+      });
+      document.getElementById("instantDemoAdminBtn").addEventListener("click", () => {
+        document.getElementById("adminEmail").value = DEMO_ADMIN.email;
+        document.getElementById("adminPassword").value = DEMO_ADMIN.password;
+        doAdminLogin(DEMO_ADMIN.email, DEMO_ADMIN.password);
+      });
+
+      // Support deep link ?mode=admin or ?tab=signup
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("mode") === "admin") {
+        setMode("admin");
+      } else if (params.get("tab") === "signup") {
+        setUserTab("signup");
+      }
+    })();
+  </script>
+</body>
+</html>

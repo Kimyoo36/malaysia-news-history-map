@@ -14,6 +14,15 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 import tornado.ioloop
 import tornado.web
 
+from backend.auth import (
+    DEMO_ADMIN_EMAIL,
+    DEMO_ADMIN_NAME,
+    authenticate_user,
+    hash_password,
+    is_valid_email,
+    normalize_email,
+    serialize_user,
+)
 from backend.config import (
     ADMIN_PASSWORD,
     COOKIE_SECRET,
@@ -29,7 +38,7 @@ from backend.config import (
 from backend.db import IS_SQLITE, get_session
 from backend.importer import auto_detect_needs_location_queue, run_live_import
 from backend.location_matcher import has_food_signal
-from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, Place, Search, View, utcnow
+from backend.models import Category, CategoryGroup, District, ImportLog, News, NewsTag, Place, Search, User, View, utcnow
 from backend.search_utils import is_safe_search_keyword, match_fields_fuzzy, normalize_keyword
 from backend.validation import ValidationError, validate_and_build_news
 from backend.weather import get_batch_weather, get_weather_for_coords, get_weather_for_district
@@ -552,6 +561,51 @@ class BaseAPIHandler(tornado.web.RequestHandler):
             "sort": self.get_query_argument("sort", "newest").lower(),
         }
 
+    def _set_user_cookie(self, user_id: int) -> None:
+        self.set_secure_cookie(
+            "user_session",
+            str(user_id),
+            expires_days=7,
+            httponly=True,
+            samesite="Lax",
+        )
+
+    def _set_admin_cookie(self) -> None:
+        self.set_secure_cookie(
+            "admin_session",
+            "authenticated",
+            expires_days=7,
+            httponly=True,
+            samesite="Lax",
+        )
+
+    def get_current_user(self) -> Optional[Dict[str, Any]]:
+        uid_raw = self.get_secure_cookie("user_session", max_age_days=7)
+        if uid_raw:
+            uid_str = uid_raw.decode("utf-8", errors="ignore").strip()
+            if uid_str.isdigit():
+                with get_session() as session:
+                    user = session.get(User, int(uid_str))
+                    if user:
+                        return serialize_user(user)
+        # Fallback: if admin_session cookie is set directly, surface Demo Admin profile
+        admin_raw = self.get_secure_cookie("admin_session", max_age_days=7)
+        if admin_raw and admin_raw.decode("utf-8", errors="ignore") == "authenticated":
+            with get_session() as session:
+                admin_u = session.execute(
+                    select(User).where(User.email == DEMO_ADMIN_EMAIL)
+                ).scalar_one_or_none()
+                if admin_u:
+                    return serialize_user(admin_u)
+            return {
+                "id": 0,
+                "full_name": DEMO_ADMIN_NAME,
+                "email": DEMO_ADMIN_EMAIL,
+                "role": "admin",
+                "is_demo": True,
+            }
+        return None
+
     def is_admin_authed(self) -> bool:
         if not ADMIN_PASSWORD:
             return True
@@ -570,11 +624,110 @@ class BaseAPIHandler(tornado.web.RequestHandler):
         return False
 
 
+class AuthMeHandler(BaseAPIHandler):
+    def get(self):
+        user = self.get_current_user()
+        self.write_json({
+            "authenticated": user is not None,
+            "user": user,
+            "is_admin": self.is_admin_authed(),
+        })
+
+
+class AuthSignupHandler(BaseAPIHandler):
+    def post(self):
+        try:
+            body = self.read_json_body()
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
+            return
+
+        full_name = str(body.get("full_name") or "").strip()
+        email = normalize_email(str(body.get("email") or ""))
+        password = str(body.get("password") or "")
+
+        if len(full_name) < 2 or len(full_name) > 120:
+            self.write_json({"error": "Please enter your full name (2–120 characters)."}, status_code=400)
+            return
+        if not is_valid_email(email):
+            self.write_json({"error": "Please enter a valid email address."}, status_code=400)
+            return
+        if len(password) < 6:
+            self.write_json({"error": "Password must be at least 6 characters long."}, status_code=400)
+            return
+
+        with get_session() as session:
+            existing = session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+            if existing:
+                self.write_json({"error": "An account with this email already exists. Please sign in."}, status_code=409)
+                return
+            user = User(
+                full_name=full_name,
+                email=email,
+                password_hash=hash_password(password),
+                role="user",
+                is_demo=False,
+            )
+            session.add(user)
+            session.flush()
+            user_data = serialize_user(user)
+
+        self._set_user_cookie(user_data["id"])
+        self.clear_cookie("admin_session")
+        self.write_json(
+            {"authenticated": True, "user": user_data, "redirect": "/"},
+            status_code=201,
+        )
+
+
+class AuthLoginHandler(BaseAPIHandler):
+    def post(self):
+        try:
+            body = self.read_json_body()
+        except ValidationError as exc:
+            self.write_json({"error": exc.message}, status_code=400)
+            return
+
+        email = normalize_email(str(body.get("email") or ""))
+        password = str(body.get("password") or "")
+        if not email or not password:
+            self.write_json({"error": "Email and password are required."}, status_code=400)
+            return
+
+        user = authenticate_user(email, password)
+        if not user:
+            self.write_json({"error": "Invalid email or password."}, status_code=401)
+            return
+
+        self._set_user_cookie(user.id)
+        if user.role == "admin":
+            self._set_admin_cookie()
+            redirect_to = "/admin"
+        else:
+            self.clear_cookie("admin_session")
+            redirect_to = "/"
+
+        self.write_json({
+            "authenticated": True,
+            "user": serialize_user(user),
+            "is_admin": user.role == "admin",
+            "redirect": redirect_to,
+        })
+
+
+class AuthLogoutHandler(BaseAPIHandler):
+    def post(self):
+        self.clear_cookie("user_session")
+        self.clear_cookie("admin_session")
+        self.write_json({"authenticated": False, "redirect": "/login"})
+
+
 class AdminAuthStatusHandler(BaseAPIHandler):
     def get(self):
         self.write_json({
             "authenticated": self.is_admin_authed(),
             "password_protected": bool(ADMIN_PASSWORD),
+            "user": self.get_current_user(),
         })
 
 
@@ -585,28 +738,83 @@ class AdminLoginHandler(BaseAPIHandler):
         except ValidationError as exc:
             self.write_json({"error": exc.message}, status_code=400)
             return
+        email = normalize_email(str(body.get("email") or ""))
         password = str(body.get("password") or "")
-        if ADMIN_PASSWORD and hmac.compare_digest(password, ADMIN_PASSWORD):
-            self.set_secure_cookie(
-                "admin_session",
-                "authenticated",
-                expires_days=7,
-                httponly=True,
-                samesite="Lax",
-            )
-            self.write_json({"authenticated": True})
+
+        admin_user = None
+        if email:
+            admin_user = authenticate_user(email, password, required_role="admin")
+        elif ADMIN_PASSWORD and hmac.compare_digest(password, ADMIN_PASSWORD):
+            with get_session() as session:
+                admin_user = session.execute(
+                    select(User).where(User.email == DEMO_ADMIN_EMAIL)
+                ).scalar_one_or_none()
+                if admin_user:
+                    session.expunge(admin_user)
+
+        if admin_user or (not email and ADMIN_PASSWORD and hmac.compare_digest(password, ADMIN_PASSWORD)):
+            self._set_admin_cookie()
+            if admin_user:
+                self._set_user_cookie(admin_user.id)
+            self.write_json({
+                "authenticated": True,
+                "is_admin": True,
+                "user": serialize_user(admin_user) if admin_user else {
+                    "id": 0,
+                    "full_name": DEMO_ADMIN_NAME,
+                    "email": DEMO_ADMIN_EMAIL,
+                    "role": "admin",
+                    "is_demo": True,
+                },
+                "redirect": "/admin",
+            })
         else:
-            self.write_json({"error": "Invalid admin password."}, status_code=401)
+            self.write_json({"error": "Invalid admin credentials."}, status_code=401)
 
 
 class AdminLogoutHandler(BaseAPIHandler):
     def post(self):
         self.clear_cookie("admin_session")
-        self.write_json({"authenticated": False})
+        self.clear_cookie("user_session")
+        self.write_json({"authenticated": False, "redirect": "/login"})
+
+
+class LoginPageHandler(tornado.web.RequestHandler):
+    def get(self):
+        force_mode = self.get_query_argument("mode", "").strip().lower()
+        switch_flag = self.get_query_argument("switch", "0") == "1"
+        has_user = bool(self.get_secure_cookie("user_session", max_age_days=7))
+        has_admin = (
+            self.get_secure_cookie("admin_session", max_age_days=7) or b""
+        ).decode("utf-8", errors="ignore") == "authenticated"
+        if not switch_flag and force_mode != "admin" and (has_user or has_admin):
+            next_url = self.get_query_argument("next", "")
+            if next_url == "/admin" and has_admin:
+                self.redirect("/admin")
+                return
+            self.redirect("/")
+            return
+        login_path = STATIC_DIR / "login.html"
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.set_header("Cache-Control", "no-cache")
+        self.finish(login_path.read_text(encoding="utf-8"))
 
 
 class IndexHandler(tornado.web.RequestHandler):
     def get(self):
+        uid_raw = self.get_secure_cookie("user_session", max_age_days=7)
+        admin_raw = self.get_secure_cookie("admin_session", max_age_days=7)
+        is_authed = False
+        if admin_raw and admin_raw.decode("utf-8", errors="ignore") == "authenticated":
+            is_authed = True
+        elif uid_raw:
+            uid_str = uid_raw.decode("utf-8", errors="ignore").strip()
+            if uid_str.isdigit():
+                with get_session() as session:
+                    is_authed = session.get(User, int(uid_str)) is not None
+        if not is_authed:
+            self.redirect("/login")
+            return
         index_path = STATIC_DIR / "index.html"
         self.set_header("Content-Type", "text/html; charset=utf-8")
         self.set_header("Cache-Control", "no-cache")
@@ -2414,7 +2622,12 @@ def make_app() -> tornado.web.Application:
     return tornado.web.Application(
         [
             (r"/", IndexHandler),
+            (r"/login", LoginPageHandler),
             (r"/admin", AdminPageHandler),
+            (r"/api/auth/me", AuthMeHandler),
+            (r"/api/auth/signup", AuthSignupHandler),
+            (r"/api/auth/login", AuthLoginHandler),
+            (r"/api/auth/logout", AuthLogoutHandler),
             (r"/api/geojson", GeoJSONHandler),
             (r"/api/geojson/states", StatesGeoJSONHandler),
             (r"/api/stream", LiveStreamHandler),

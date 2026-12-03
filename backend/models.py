@@ -207,3 +207,18 @@ class Place(Base):
         Index("idx_places_state_type", "state", "place_type"),
         Index("idx_places_district_type", "district_id", "place_type"),
     )
+
+
+class User(Base):
+    """Registered users and admin stakeholders for authentication gate."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    full_name = Column(String(120), nullable=False)
+    email = Column(String(180), nullable=False, unique=True, index=True)
+    password_hash = Column(String(256), nullable=False)
+    # user | admin
+    role = Column(String(20), nullable=False, default="user", index=True)
+    is_demo = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)

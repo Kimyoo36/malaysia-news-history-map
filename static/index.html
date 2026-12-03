@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=9" />
 </head>
 <body>
   <!-- Subtle ambient weather animation layer (non-interactive, respects reduced motion) -->
@@ -65,12 +65,21 @@
           &#9733; Saved <span class="admin-queue-badge hidden" id="bookmarksCountBadge">0</span>
         </button>
 
-        <a href="/admin" class="btn btn-outline" id="adminLinkBtn" title="Owner Admin, Coverage Stats & Review Queues">
+        <a href="/admin" class="btn btn-outline hidden" id="adminLinkBtn" title="Owner Admin, Coverage Stats & Review Queues">
           Admin <span class="admin-queue-badge hidden" id="adminQueueBadge">0</span>
         </a>
 
         <button type="button" id="openAddNewsBtn" class="btn btn-accent">
           + Add News
+        </button>
+
+        <div class="user-account-chip hidden" id="userAccountChip" title="Signed-in account">
+          <span class="user-account-name" id="userAccountName">Member</span>
+          <span class="user-role-tag" id="userRoleTag">User</span>
+        </div>
+
+        <button type="button" id="signOutBtn" class="btn btn-outline" title="Sign out and return to login page">
+          Sign Out
         </button>
       </div>
     </div>
@@ -536,6 +545,6 @@
 
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <script src="/static/vendor/markercluster/leaflet.markercluster.js"></script>
-  <script src="/static/js/app.js?v=12"></script>
+  <script src="/static/js/app.js?v=13"></script>
 </body>
 </html>

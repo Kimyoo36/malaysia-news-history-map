@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 import tornado.httpserver
 import tornado.ioloop
 
+from backend.auth import ensure_demo_accounts
 from backend.config import DATABASE_URL, HOST, LIVE_IMPORT_INTERVAL_MINUTES, PORT
 from backend.db import get_session, init_db
 from backend.handlers import broadcast_live_update, make_app
@@ -33,6 +34,7 @@ def ensure_initialized() -> None:
         seed_database(seed_samples=False)
     if places_count < 480:
         seed_places()
+    ensure_demo_accounts()
 
 
 def _schedule_live_import() -> None:
