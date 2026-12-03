@@ -2928,3 +2928,93 @@ a.btn {
   background: #eef2ff;
   color: #4338ca;
 }
+
+
+/* Official Malaysian State Flag Teardrop Map Pins */
+.state-flag-marker {
+  background: transparent;
+  border: none;
+}
+.state-flag-pin-wrap {
+  position: relative;
+  width: 38px;
+  height: 48px;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+  filter: drop-shadow(0 4px 7px rgba(10, 26, 38, 0.34));
+}
+.state-flag-pin-wrap:hover {
+  transform: translateY(-4px) scale(1.08);
+  filter: drop-shadow(0 8px 14px rgba(10, 26, 38, 0.45));
+  z-index: 999;
+}
+.state-flag-pin-wrap.compact {
+  transform: scale(0.84);
+  transform-origin: bottom center;
+}
+.state-flag-pin-wrap.compact:hover {
+  transform: translateY(-3px) scale(0.95);
+}
+.state-flag-teardrop {
+  display: block;
+  width: 38px;
+  height: 48px;
+}
+.state-flag-circle {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+.state-flag-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.state-flag-label {
+  position: absolute;
+  top: 10px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #13222b;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  border: 1px solid rgba(15, 36, 48, 0.14);
+  box-shadow: 0 2px 6px rgba(10, 26, 38, 0.18);
+  pointer-events: auto;
+}
+.state-flag-label.right {
+  left: 41px;
+}
+.state-flag-label.left {
+  right: 41px;
+}
+.flags-layer-btn.active {
+  background: #1d5b79;
+  color: #ffffff;
+  border-color: #1d5b79;
+}
+.district-state-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.panel-state-flag {
+  width: 24px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}

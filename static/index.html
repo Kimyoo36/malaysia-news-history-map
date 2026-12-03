@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.css" />
   <link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=10" />
 </head>
 <body>
   <!-- Subtle ambient weather animation layer (non-interactive, respects reduced motion) -->
@@ -285,6 +285,7 @@
           <button type="button" class="chip-btn" data-region="peninsular">Peninsular</button>
           <button type="button" class="chip-btn" data-region="sabah">Sabah</button>
           <button type="button" class="chip-btn" data-region="sarawak">Sarawak</button>
+          <button type="button" class="chip-btn flags-layer-btn active" id="toggleFlagsLayerBtn" aria-pressed="true" title="Show/hide official Malaysian State Flag pins on the map">State Flags</button>
           <button type="button" class="chip-btn places-layer-btn" id="togglePlacesLayerBtn" aria-pressed="false" title="Show/hide curated Top Places (Tourism, Food &amp; Culture) pins on the map">&#9733; Top Places</button>
         </div>
       </div>
@@ -326,7 +327,10 @@
       <div class="district-panel-header" id="districtPanelHeader">
         <div class="district-header-top">
           <div>
-            <p class="district-state-label" id="panelStateName">State</p>
+            <p class="district-state-label">
+              <img id="panelStateFlag" class="panel-state-flag hidden" alt="" />
+              <span id="panelStateName">State</span>
+            </p>
             <h2 class="district-title" id="panelDistrictName">Select a district</h2>
           </div>
           <button type="button" class="btn-icon close-panel-btn" id="closeDistrictPanelBtn" aria-label="Close district panel">&times;</button>
@@ -545,6 +549,6 @@
 
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <script src="/static/vendor/markercluster/leaflet.markercluster.js"></script>
-  <script src="/static/js/app.js?v=13"></script>
+  <script src="/static/js/app.js?v=14"></script>
 </body>
 </html>

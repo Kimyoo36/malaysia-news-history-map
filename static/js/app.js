@@ -34,6 +34,7 @@
     allPlaces: [],
     panelPlaces: [],
     showPlacesLayer: false,
+    showStateFlags: true,
     panelTab: "news", // 'news' | 'places'
     placeTypeFilter: "all", // 'all' | 'tourism' | 'food' | 'culture'
     bookmarks: [],
@@ -70,6 +71,7 @@
   let geoLayer = null;
   let pinsCluster = null;
   let placesLayer = null;
+  let stateFlagsLayer = null;
   const layerByDistrictId = new Map();
   const layerByStateName = new Map();
   const pinByNewsId = new Map();
@@ -621,6 +623,10 @@
       },
     });
     map.addLayer(placesLayer);
+    stateFlagsLayer = L.layerGroup().addTo(map);
+    map.on("zoomend", () => {
+      renderStateFlagPins();
+    });
 
     map.fitBounds(REGION_BOUNDS.all, { padding: [24, 24] });
 
@@ -843,6 +849,97 @@
       pinByNewsId.set(item.id, m);
     }
     pinsCluster.addLayers(markers);
+  }
+
+  // --------------------------------------------------------------------------
+  // Official Malaysian State Flag Teardrop Map Pins (All 16 States & FTs)
+  // --------------------------------------------------------------------------
+  const STATE_FLAG_META = {
+    "Perlis":            { slug: "perlis",          label: "Perlis",          pinFill: "#EAB308", pinStroke: "#A16207", coords: [6.46, 100.22],  side: "right", minZoom: 0 },
+    "Kedah":             { slug: "kedah",           label: "Kedah",           pinFill: "#C81E2B", pinStroke: "#881337", coords: [5.92, 100.62],  side: "right", minZoom: 0 },
+    "Pulau Pinang":      { slug: "pulau_pinang",    label: "Penang",          pinFill: "#2582C6", pinStroke: "#1E40AF", coords: [5.38, 100.24],  side: "left",  minZoom: 0 },
+    "Perak":             { slug: "perak",           label: "Perak",           pinFill: "#F8FAFC", pinStroke: "#64748B", coords: [4.62, 100.92],  side: "left",  minZoom: 0 },
+    "Kelantan":          { slug: "kelantan",        label: "Kelantan",        pinFill: "#DC2626", pinStroke: "#991B1B", coords: [5.48, 102.08],  side: "right", minZoom: 0 },
+    "Terengganu":        { slug: "terengganu",      label: "Terengganu",      pinFill: "#111827", pinStroke: "#000000", coords: [4.95, 103.05],  side: "right", minZoom: 0 },
+    "Pahang":            { slug: "pahang",          label: "Pahang",          pinFill: "#1F2937", pinStroke: "#0F172A", coords: [3.75, 102.52],  side: "right", minZoom: 0 },
+    "Selangor":          { slug: "selangor",        label: "Selangor",        pinFill: "#DC2626", pinStroke: "#991B1B", coords: [3.34, 101.25],  side: "left",  minZoom: 0 },
+    "W.P. Kuala Lumpur": { slug: "kuala_lumpur",    label: "Kuala Lumpur",    pinFill: "#1D4ED8", pinStroke: "#1E3A8A", coords: [3.15, 101.70],  side: "right", minZoom: 7 },
+    "W.P. Putrajaya":    { slug: "putrajaya",       label: "Putrajaya",       pinFill: "#1E40AF", pinStroke: "#1E3A8A", coords: [2.92, 101.69],  side: "left",  minZoom: 8 },
+    "Negeri Sembilan":   { slug: "negeri_sembilan", label: "Negeri Sembilan", pinFill: "#EAB308", pinStroke: "#A16207", coords: [2.75, 102.22],  side: "right", minZoom: 0 },
+    "Melaka":            { slug: "melaka",          label: "Melaka",          pinFill: "#1D4ED8", pinStroke: "#1E3A8A", coords: [2.23, 102.28],  side: "left",  minZoom: 0 },
+    "Johor":             { slug: "johor",           label: "Johor",           pinFill: "#1E3A8A", pinStroke: "#172554", coords: [1.92, 103.52],  side: "right", minZoom: 0 },
+    "Sarawak":           { slug: "sarawak",         label: "Sarawak",         pinFill: "#EAB308", pinStroke: "#A16207", coords: [2.52, 113.05],  side: "right", minZoom: 0 },
+    "W.P. Labuan":       { slug: "labuan",          label: "Labuan",          pinFill: "#0284C7", pinStroke: "#0369A1", coords: [5.30, 115.23],  side: "left",  minZoom: 0 },
+    "Sabah":             { slug: "sabah",           label: "Sabah",           pinFill: "#2582C6", pinStroke: "#1E40AF", coords: [5.52, 117.20],  side: "right", minZoom: 0 },
+  };
+
+  function getStateFlagUrl(stateName) {
+    const meta = STATE_FLAG_META[stateName];
+    return meta ? `/static/flags/${meta.slug}.svg` : "";
+  }
+
+  function updatePanelStateFlag(stateName) {
+    const img = document.getElementById("panelStateFlag");
+    if (!img) return;
+    const url = getStateFlagUrl(stateName);
+    if (url) {
+      img.src = url;
+      img.alt = `${stateName} flag`;
+      img.classList.remove("hidden");
+    } else {
+      img.classList.add("hidden");
+    }
+  }
+
+  function renderStateFlagPins() {
+    if (!stateFlagsLayer || !map) return;
+    stateFlagsLayer.clearLayers();
+    if (!state.showStateFlags) return;
+
+    const zoom = map.getZoom();
+    const stFilter = state.filters.stateFilter;
+    // When zoomed deep into an individual district (>= 10), keep district view unobstructed unless filtered
+    if (zoom >= 10 && !stFilter && state.mapLevel === "district") return;
+
+    const compactCls = zoom <= 5 ? "compact" : "";
+
+    Object.entries(STATE_FLAG_META).forEach(([stateName, meta]) => {
+      if (stFilter && stFilter !== stateName) return;
+      if (!stFilter && zoom < meta.minZoom) return;
+
+      const flagUrl = `/static/flags/${meta.slug}.svg`;
+      const iconHtml = `
+        <div class="state-flag-pin-wrap ${compactCls}" title="${escHtml(stateName)} — Click to view state news &amp; top places">
+          <svg class="state-flag-teardrop" viewBox="0 0 38 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M19 1.5C9.3 1.5 1.5 9.3 1.5 19c0 12.1 15.6 25.4 16.8 26.4a1.1 1.1 0 0 0 1.4 0C20.9 44.4 36.5 31.1 36.5 19 36.5 9.3 28.7 1.5 19 1.5z"
+                  fill="${meta.pinFill}" stroke="${meta.pinStroke}" stroke-width="1.6"/>
+          </svg>
+          <div class="state-flag-circle">
+            <img src="${flagUrl}" alt="${escHtml(meta.label)} flag" loading="eager" />
+          </div>
+          <span class="state-flag-label ${meta.side}">${escHtml(meta.label)}</span>
+        </div>
+      `;
+
+      const icon = L.divIcon({
+        className: "state-flag-marker",
+        html: iconHtml,
+        iconSize: [38, 48],
+        iconAnchor: [19, 47],
+      });
+
+      const marker = L.marker(meta.coords, {
+        icon,
+        zIndexOffset: state.selectedStateName === stateName ? 850 : 620,
+      });
+
+      marker.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        selectState(stateName, { zoomToState: true });
+      });
+
+      stateFlagsLayer.addLayer(marker);
+    });
   }
 
   // --------------------------------------------------------------------------
@@ -1216,6 +1313,7 @@
 
     renderGeoJSON();
     renderPlaceMarkers(state.allPlaces);
+    renderStateFlagPins();
     await refreshAllViews();
     syncUrlFromState();
 
@@ -1495,6 +1593,7 @@
       scopeDistrictBtn.textContent = d.name;
       document.getElementById("panelDistrictName").textContent = d.name;
       document.getElementById("panelStateName").textContent = d.state;
+      updatePanelStateFlag(d.state);
       document.getElementById("districtTrendingName").textContent = d.name;
       document.getElementById("districtSearchInput").placeholder = `Search in ${d.name} (e.g. flood, satay, mukbang, startup)...`;
     }
@@ -1562,6 +1661,7 @@
     const distCnt = st ? st.district_count : 0;
     document.getElementById("panelStateName").textContent = `Malaysia · Negeri (${distCnt} ${distCnt === 1 ? "district" : "districts"})`;
     document.getElementById("panelDistrictName").textContent = stateName;
+    updatePanelStateFlag(stateName);
     document.getElementById("districtTrendingName").textContent = stateName;
     document.getElementById("stateDistrictsTitle").textContent = stateName;
     document.getElementById("districtSearchInput").placeholder = `Search across ${stateName} (e.g. flood, food, startup)...`;
@@ -2889,6 +2989,17 @@
     document.getElementById("closeTrendingDrawerBtn").addEventListener("click", closeMobileTrendingDrawer);
     document.getElementById("drawerBackdrop").addEventListener("click", closeMobileTrendingDrawer);
 
+    // State Flags teardrop pins toggle on map
+    const flagsBtn = document.getElementById("toggleFlagsLayerBtn");
+    if (flagsBtn) {
+      flagsBtn.addEventListener("click", () => {
+        state.showStateFlags = !state.showStateFlags;
+        flagsBtn.classList.toggle("active", state.showStateFlags);
+        flagsBtn.setAttribute("aria-pressed", String(state.showStateFlags));
+        renderStateFlagPins();
+      });
+    }
+
     // Top Places layer toggle on map
     document.getElementById("togglePlacesLayerBtn").addEventListener("click", () => {
       state.showPlacesLayer = !state.showPlacesLayer;
@@ -3194,6 +3305,7 @@
       // Keep initial map uncluttered — pins & counts appear when the user clicks a district or state
       renderPins([]);
       renderPlaceMarkers(state.allPlaces);
+      renderStateFlagPins();
       updateMapStatsPill();
       updateImportStatusUI(statusRes);
       await loadTrendingSidebar();
