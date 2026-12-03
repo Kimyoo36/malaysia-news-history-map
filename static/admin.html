@@ -350,6 +350,169 @@
       margin-bottom: 12px;
       display: none;
     }
+    /* Category Activity Stats (Day / Week Filter) */
+    .cat-stats-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .seg-pills {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-pill {
+      height: 30px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .seg-pill.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .cat-date-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cat-date-nav input[type="date"],
+    .cat-date-nav select {
+      height: 32px;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 12.5px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .cat-stats-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .cat-stats-layout {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .cat-stats-layout { grid-template-columns: 1fr; }
+    }
+    .cat-stat-row {
+      display: grid;
+      grid-template-columns: 205px 1fr 56px 56px 64px;
+      gap: 10px;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--surface-2);
+      font-size: 12.5px;
+    }
+    .cat-stat-row:last-child { border-bottom: none; }
+    .cat-stat-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .cat-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .cat-stat-title {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cat-stat-group {
+      font-size: 10.5px;
+      color: var(--muted);
+      display: block;
+    }
+    .delta-pill {
+      display: inline-block;
+      text-align: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .delta-up { background: var(--ok-bg); color: var(--ok-text); }
+    .delta-down { background: var(--err-bg); color: var(--err-text); }
+    .delta-flat { background: var(--surface-2); color: var(--muted); }
+    .week-spark-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .week-spark-bars {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      align-items: end;
+      height: 150px;
+      margin-top: 12px;
+      padding-top: 18px;
+    }
+    .spark-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 5px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+    .spark-val {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .spark-bar {
+      width: 100%;
+      max-width: 34px;
+      min-height: 4px;
+      border-radius: 6px 6px 2px 2px;
+      background: #6497b1;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .spark-col:hover .spark-bar { background: var(--accent); transform: translateY(-2px); }
+    .spark-col.active .spark-bar { background: var(--accent); box-shadow: 0 0 0 2px rgba(29, 91, 121, 0.25); }
+    .spark-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.15;
+    }
   </style>
 </head>
 <body>
@@ -393,6 +556,51 @@
     <div class="kpi-grid" id="kpiGrid">
       <div class="kpi-card"><div class="kpi-label">Loading…</div></div>
     </div>
+
+    <!-- Category Stats Filterable by Day & Week -->
+    <section class="card" id="categoryStatsCard">
+      <h2>
+        <span>Category Stats (Filter by Day &amp; Week)</span>
+        <span class="pill pill-ok" id="catStatsTotalPill">0 articles</span>
+      </h2>
+      <p class="section-desc">
+        Track published article volume across all 13 Malaysian news categories by specific <strong>Day</strong>, rolling <strong>Week (7 Days)</strong>, or <strong>All Time</strong>, with comparison vs the previous period.
+      </p>
+
+      <div class="cat-stats-toolbar">
+        <div class="seg-pills" role="tablist" aria-label="Category stats time period">
+          <button type="button" class="seg-pill" data-cat-period="day">Day</button>
+          <button type="button" class="seg-pill active" data-cat-period="week">Week (7 Days)</button>
+          <button type="button" class="seg-pill" data-cat-period="all">All Time</button>
+        </div>
+
+        <div class="cat-date-nav">
+          <button type="button" class="btn btn-outline btn-sm" id="catPrevPeriodBtn" title="Previous day or week">&larr; Prev</button>
+          <input type="date" id="catStatsDateInput" aria-label="Select date for day or week stats" />
+          <button type="button" class="btn btn-outline btn-sm" id="catNextPeriodBtn" title="Next day or week">Next &rarr;</button>
+          <button type="button" class="btn btn-outline btn-sm" id="catLatestDayBtn" title="Jump to latest day with news">Latest Day</button>
+          <select id="catStatsSortSelect" aria-label="Sort categories">
+            <option value="volume">Sort: Highest Volume</option>
+            <option value="group">Sort: By Category Group</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="cat-stats-summary" id="catStatsSummary">
+        <span>Loading category stats…</span>
+      </div>
+
+      <div class="cat-stats-layout">
+        <div id="catStatsBarsList">Loading all 13 categories…</div>
+        <div class="week-spark-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <strong style="font-size:13px" id="sparkChartTitle">7-Day Daily Volume</strong>
+            <span style="font-size:11px;color:var(--muted)">Click a day bar to inspect</span>
+          </div>
+          <div class="week-spark-bars" id="catWeekSparkBars"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- Date-Sortable Rejected / Unlocated News Table to Accept -->
     <section class="card">
@@ -752,6 +960,146 @@
         document.getElementById("rejNextBtn").disabled = !res.has_more;
       }
 
+      const catStatsState = {
+        period: "week",
+        date: "",
+        latestDate: "",
+        sort: "volume",
+        lastData: null,
+      };
+
+      function shiftIsoDate(iso, days) {
+        if (!iso) return "";
+        const [y, m, d] = iso.split("-").map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + days));
+        return dt.toISOString().slice(0, 10);
+      }
+
+      function renderCategoryStats(data) {
+        if (!data) return;
+        catStatsState.lastData = data;
+        catStatsState.date = data.anchor_date || catStatsState.date;
+        catStatsState.latestDate = data.latest_published_date || catStatsState.latestDate;
+
+        const dateIn = document.getElementById("catStatsDateInput");
+        if (dateIn && data.anchor_date) dateIn.value = data.anchor_date;
+
+        const isAll = data.period === "all";
+        document.getElementById("catPrevPeriodBtn").disabled = isAll;
+        document.getElementById("catNextPeriodBtn").disabled = isAll;
+        if (dateIn) dateIn.disabled = isAll;
+
+        document.querySelectorAll("[data-cat-period]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.catPeriod === data.period);
+        });
+
+        const total = data.total || 0;
+        const prevTotal = data.prev_total;
+        document.getElementById("catStatsTotalPill").textContent = `${total.toLocaleString()} articles`;
+
+        let rangeLabel = "All Time (Rolling 5-Year Archive)";
+        if (data.period === "day") rangeLabel = `Single Day: ${data.range_start}`;
+        else if (data.period === "week") rangeLabel = `7-Day Week: ${data.range_start} to ${data.range_end}`;
+
+        let deltaSummaryHtml = "";
+        if (prevTotal !== null && prevTotal !== undefined) {
+          const diff = total - prevTotal;
+          const cls = diff > 0 ? "delta-up" : diff < 0 ? "delta-down" : "delta-flat";
+          const sign = diff > 0 ? "+" : "";
+          const prevLabel = data.period === "day" ? "prev day" : "prev week";
+          deltaSummaryHtml = `<span class="delta-pill ${cls}">${sign}${diff} vs ${prevLabel} (${prevTotal})</span>`;
+        }
+
+        const rows = (data.categories || []).slice();
+        const topCat = rows.slice().sort((a, b) => b.count - a.count)[0];
+        const topHtml =
+          topCat && topCat.count > 0
+            ? `<span>Top category: <span class="cat-pill" style="background:${esc(topCat.color)}">${esc(topCat.name)} (${topCat.count})</span></span>`
+            : `<span style="color:var(--muted)">No published articles in this window</span>`;
+
+        document.getElementById("catStatsSummary").innerHTML = `
+          <div><strong>${esc(rangeLabel)}</strong> &nbsp; ${deltaSummaryHtml}</div>
+          <div>${topHtml}</div>
+        `;
+
+        if (catStatsState.sort === "volume") {
+          rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        }
+
+        const maxCnt = Math.max(1, ...rows.map((r) => r.count));
+        document.getElementById("catStatsBarsList").innerHTML = rows
+          .map((c) => {
+            const pct = Math.round((c.count / maxCnt) * 100);
+            let deltaHtml = `<span class="delta-pill delta-flat">—</span>`;
+            if (c.delta !== null && c.delta !== undefined) {
+              const cls = c.delta > 0 ? "delta-up" : c.delta < 0 ? "delta-down" : "delta-flat";
+              const sign = c.delta > 0 ? "+" : "";
+              deltaHtml = `<span class="delta-pill ${cls}" title="Previous period: ${c.prev_count}">${sign}${c.delta}</span>`;
+            }
+            const tagNote = c.secondary_tag_count ? ` (+${c.secondary_tag_count} tag)` : "";
+            return `
+              <div class="cat-stat-row">
+                <div class="cat-stat-name" title="${esc(c.name)} (${esc(c.group_name)})">
+                  <span class="cat-dot" style="background:${esc(c.color)}"></span>
+                  <div style="min-width:0">
+                    <div class="cat-stat-title">${esc(c.name)}</div>
+                    <span class="cat-stat-group">${esc(c.group_name)}${esc(tagNote)}</span>
+                  </div>
+                </div>
+                <div class="bar-track" style="height:10px">
+                  <div class="bar-fill" style="width:${pct}%;background:${esc(c.color)}"></div>
+                </div>
+                <strong style="text-align:right">${c.count}</strong>
+                <span style="text-align:right;color:var(--muted);font-size:11.5px">${c.share_pct.toFixed(1)}%</span>
+                <div style="text-align:right">${deltaHtml}</div>
+              </div>
+            `;
+          })
+          .join("");
+
+        // Render 7-day spark bar chart (click any day bar to inspect that exact Day!)
+        const series = data.daily_series || [];
+        const maxDay = Math.max(1, ...series.map((d) => d.count));
+        document.getElementById("sparkChartTitle").textContent =
+          data.period === "day" ? `7-Day Context (ending ${data.anchor_date})` : `7-Day Daily Volume (${data.range_start || ""} – ${data.range_end || ""})`;
+        const sparkEl = document.getElementById("catWeekSparkBars");
+        sparkEl.innerHTML = series
+          .map((d) => {
+            const hPct = Math.max(4, Math.round((d.count / maxDay) * 100));
+            const dayNum = (d.date || "").slice(8, 10);
+            const activeCls = data.period === "day" && d.is_anchor ? "active" : "";
+            return `
+              <button type="button" class="spark-col ${activeCls}" data-spark-date="${esc(d.date)}" title="${esc(d.label)}: ${d.count} articles — click to filter this day">
+                <span class="spark-val">${d.count}</span>
+                <span class="spark-bar" style="height:${hPct}%"></span>
+                <span class="spark-lbl">${esc(d.short_label)}<br/>${esc(dayNum)}</span>
+              </button>
+            `;
+          })
+          .join("");
+
+        sparkEl.querySelectorAll("[data-spark-date]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            catStatsState.period = "day";
+            catStatsState.date = btn.dataset.sparkDate;
+            loadCategoryStats();
+          });
+        });
+      }
+
+      async function loadCategoryStats() {
+        const params = new URLSearchParams({ period: catStatsState.period });
+        if (catStatsState.date && catStatsState.period !== "all") {
+          params.set("date", catStatsState.date);
+        }
+        try {
+          const res = await fetch(`/api/admin/stats/categories?${params.toString()}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          renderCategoryStats(data);
+        } catch (_err) {}
+      }
+
       async function loadAll() {
         const [statusRes, distRes, catRes, lowConfRes] = await Promise.all([
           fetch("/api/import/status?coverage=1").then((r) => r.json()),
@@ -759,6 +1107,7 @@
           fetch("/api/categories").then((r) => r.json()),
           fetch("/api/admin/low-confidence").then((r) => r.json()),
         ]);
+        loadCategoryStats();
 
         districts = distRes.districts || [];
         categories = catRes.categories || [];
@@ -914,6 +1263,43 @@
               .join("")
           : `<tr><td colspan="7">No imports logged yet.</td></tr>`;
       }
+
+      // Bind Category Stats Day / Week Filter Controls
+      document.querySelectorAll("[data-cat-period]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          catStatsState.period = btn.dataset.catPeriod;
+          loadCategoryStats();
+        });
+      });
+
+      document.getElementById("catStatsDateInput").addEventListener("change", (e) => {
+        catStatsState.date = e.target.value;
+        if (catStatsState.period === "all") catStatsState.period = "day";
+        loadCategoryStats();
+      });
+
+      document.getElementById("catPrevPeriodBtn").addEventListener("click", () => {
+        const step = catStatsState.period === "week" ? -7 : -1;
+        catStatsState.date = shiftIsoDate(catStatsState.date || catStatsState.latestDate, step);
+        loadCategoryStats();
+      });
+
+      document.getElementById("catNextPeriodBtn").addEventListener("click", () => {
+        const step = catStatsState.period === "week" ? 7 : 1;
+        catStatsState.date = shiftIsoDate(catStatsState.date || catStatsState.latestDate, step);
+        loadCategoryStats();
+      });
+
+      document.getElementById("catLatestDayBtn").addEventListener("click", () => {
+        catStatsState.date = catStatsState.latestDate || "";
+        if (catStatsState.period === "all") catStatsState.period = "day";
+        loadCategoryStats();
+      });
+
+      document.getElementById("catStatsSortSelect").addEventListener("change", (e) => {
+        catStatsState.sort = e.target.value;
+        if (catStatsState.lastData) renderCategoryStats(catStatsState.lastData);
+      });
 
       // Bind Rejected Table Sort, Filter & Pagination Controls
       document.getElementById("rejSortSelect").addEventListener("change", (e) => {

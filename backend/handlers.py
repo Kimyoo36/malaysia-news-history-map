@@ -2353,6 +2353,138 @@ class AdminAutoDetectLocationsHandler(BaseAPIHandler):
         self.write_json(result)
 
 
+class AdminCategoryStatsHandler(BaseAPIHandler):
+    """Per-category article statistics for the Admin Dashboard, filterable by Day, Week, or All Time."""
+
+    def get(self):
+        if not self.require_admin():
+            return
+
+        period = self.get_query_argument("period", "week").strip().lower()
+        if period not in ("day", "week", "all"):
+            period = "week"
+
+        date_raw = self.get_query_argument("date", "").strip()
+        anchor_date = _parse_date_param(date_raw)
+
+        with get_session() as session:
+            all_cats = session.execute(
+                select(Category)
+                .options(joinedload(Category.group))
+                .order_by(Category.group_id.asc(), Category.id.asc())
+            ).scalars().unique().all()
+
+            latest_pub = session.execute(
+                select(func.max(News.published_date)).where(News.status == "published")
+            ).scalar_one()
+
+            _, today_my = get_rolling_5yr_window()
+            if anchor_date is None:
+                anchor_date = latest_pub or today_my
+
+            if period == "day":
+                range_start = anchor_date
+                range_end = anchor_date
+                prev_start = anchor_date - timedelta(days=1)
+                prev_end = anchor_date - timedelta(days=1)
+            elif period == "week":
+                range_end = anchor_date
+                range_start = anchor_date - timedelta(days=6)
+                prev_end = range_start - timedelta(days=1)
+                prev_start = prev_end - timedelta(days=6)
+            else:
+                range_start = None
+                range_end = None
+                prev_start = None
+                prev_end = None
+
+            def _count_window(d_start: Optional[date], d_end: Optional[date]) -> Tuple[Dict[int, int], Dict[int, int]]:
+                prim_stmt = (
+                    select(News.primary_category_id, func.count(News.id))
+                    .where(News.status == "published")
+                )
+                tag_stmt = (
+                    select(NewsTag.category_id, func.count(func.distinct(NewsTag.news_id)))
+                    .join(News, NewsTag.news_id == News.id)
+                    .where(News.status == "published")
+                )
+                if d_start is not None:
+                    prim_stmt = prim_stmt.where(News.published_date >= d_start)
+                    tag_stmt = tag_stmt.where(News.published_date >= d_start)
+                if d_end is not None:
+                    prim_stmt = prim_stmt.where(News.published_date <= d_end)
+                    tag_stmt = tag_stmt.where(News.published_date <= d_end)
+
+                prim_rows = session.execute(prim_stmt.group_by(News.primary_category_id)).all()
+                tag_rows = session.execute(tag_stmt.group_by(NewsTag.category_id)).all()
+                return (
+                    {int(cid): int(cnt) for cid, cnt in prim_rows if cid is not None},
+                    {int(cid): int(cnt) for cid, cnt in tag_rows if cid is not None},
+                )
+
+            cur_prim, cur_tags = _count_window(range_start, range_end)
+            prev_prim, _ = _count_window(prev_start, prev_end) if prev_start is not None else ({}, {})
+
+            total_cur = sum(cur_prim.values())
+            total_prev = sum(prev_prim.values()) if prev_start is not None else None
+
+            cat_stats = []
+            for c in all_cats:
+                cnt = cur_prim.get(c.id, 0)
+                p_cnt = prev_prim.get(c.id, 0) if prev_start is not None else None
+                delta = (cnt - p_cnt) if p_cnt is not None else None
+                share_pct = round((cnt * 100.0 / total_cur), 1) if total_cur > 0 else 0.0
+                cat_stats.append({
+                    "id": c.id,
+                    "name": c.name,
+                    "group_name": c.group.name if c.group else "",
+                    "color": c.color,
+                    "count": cnt,
+                    "secondary_tag_count": cur_tags.get(c.id, 0),
+                    "prev_count": p_cnt,
+                    "delta": delta,
+                    "share_pct": share_pct,
+                })
+
+            # 7-day daily volume series for Week mode (and helpful context for Day mode)
+            series_end = anchor_date
+            series_start = anchor_date - timedelta(days=6)
+            day_rows = session.execute(
+                select(News.published_date, func.count(News.id))
+                .where(
+                    News.status == "published",
+                    News.published_date >= series_start,
+                    News.published_date <= series_end,
+                )
+                .group_by(News.published_date)
+            ).all()
+            day_map = {d: int(cnt) for d, cnt in day_rows if d is not None}
+            daily_series = []
+            for offset in range(7):
+                d_cur = series_start + timedelta(days=offset)
+                daily_series.append({
+                    "date": d_cur.isoformat(),
+                    "label": d_cur.strftime("%a %d %b"),
+                    "short_label": d_cur.strftime("%a"),
+                    "count": day_map.get(d_cur, 0),
+                    "is_anchor": d_cur == anchor_date,
+                })
+
+        self.write_json({
+            "period": period,
+            "anchor_date": anchor_date.isoformat(),
+            "latest_published_date": latest_pub.isoformat() if latest_pub else today_my.isoformat(),
+            "range_start": range_start.isoformat() if range_start else None,
+            "range_end": range_end.isoformat() if range_end else None,
+            "prev_start": prev_start.isoformat() if prev_start else None,
+            "prev_end": prev_end.isoformat() if prev_end else None,
+            "total": total_cur,
+            "prev_total": total_prev,
+            "categories": cat_stats,
+            "daily_series": daily_series,
+        })
+
+
 class AdminRejectedNewsHandler(BaseAPIHandler):
     """Date-sortable, filterable table of rejected / unlocated articles so the owner
     can review by date and accept any item onto the live map in one click."""
@@ -2694,6 +2826,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/admin/auth/logout", AdminLogoutHandler),
             (r"/api/admin/needs-location", AdminNeedsLocationHandler),
             (r"/api/admin/rejected", AdminRejectedNewsHandler),
+            (r"/api/admin/stats/categories", AdminCategoryStatsHandler),
             (r"/api/admin/needs-location/auto-detect", AdminAutoDetectLocationsHandler),
             (r"/api/admin/needs-location/([0-9]+)/auto-detect", AdminAutoDetectLocationsHandler),
             (r"/api/admin/needs-location/([0-9]+)/assign", AdminAssignLocationHandler),

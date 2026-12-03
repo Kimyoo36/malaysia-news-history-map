@@ -515,7 +515,17 @@ def run_tests():
         assert st_adm_api == 200
         st_idx3, _ = c_req("GET", "/")
         assert st_idx3 == 200
-        print("[PASS] 11. Login/Sign-Up gate, Admin Login button, Demo Citizen & Demo Admin auth flows verified.")
+
+        # Admin Category Stats (Day & Week filter)
+        st_cs_unauth, _, _ = req("GET", "/api/admin/stats/categories?period=day")
+        assert st_cs_unauth == 401
+        st_cs_day, cs_day = c_req("GET", "/api/admin/stats/categories?period=day")
+        assert st_cs_day == 200 and len(cs_day["categories"]) == 13 and cs_day["period"] == "day"
+        assert sum(c["count"] for c in cs_day["categories"]) == cs_day["total"]
+        st_cs_wk, cs_wk = c_req("GET", "/api/admin/stats/categories?period=week")
+        assert st_cs_wk == 200 and len(cs_wk["categories"]) == 13 and len(cs_wk["daily_series"]) == 7
+        assert cs_wk["total"] >= cs_day["total"]
+        print("[PASS] 11. Login/Sign-Up gate, Admin Login button, Demo Citizen & Demo Admin auth flows, and Admin Day/Week Category Stats verified.")
 
     finally:
         if server:
