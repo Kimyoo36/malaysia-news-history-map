@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import hmac
 import io
 import json
+import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import func, or_, select, text
@@ -1194,6 +1195,42 @@ class MapPinsHandler(BaseAPIHandler):
                 "total": len(pins),
                 "server_time": utcnow().isoformat() + "Z",
             })
+
+
+class NewsImagesHandler(BaseAPIHandler):
+    """Return distinct real news article image URLs for the login backdrop photo mosaic."""
+
+    _cache_ts: float = 0.0
+    _cache_urls: List[str] = []
+
+    def get(self):
+        now_ts = time.monotonic()
+        if not NewsImagesHandler._cache_urls or (now_ts - NewsImagesHandler._cache_ts) > 300:
+            with get_session() as session:
+                rows = session.execute(
+                    select(News.image_url)
+                    .where(
+                        News.status == "published",
+                        News.image_url.is_not(None),
+                        News.image_url != "",
+                    )
+                    .order_by(News.published_date.desc(), News.id.desc())
+                ).scalars().all()
+            seen: Set[str] = set()
+            uniq: List[str] = []
+            for u in rows:
+                u_clean = (u or "").strip()
+                if u_clean.startswith(("http://", "https://")) and u_clean not in seen:
+                    seen.add(u_clean)
+                    uniq.append(u_clean)
+            NewsImagesHandler._cache_urls = uniq
+            NewsImagesHandler._cache_ts = now_ts
+
+        self.set_header("Cache-Control", "public, max-age=300")
+        self.write_json({
+            "total": len(NewsImagesHandler._cache_urls),
+            "images": NewsImagesHandler._cache_urls,
+        })
 
 
 class NewsListHandler(BaseAPIHandler):
@@ -2641,6 +2678,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/timeline", TimelineHandler),
             (r"/api/export", ExportHandler),
             (r"/api/map/pins", MapPinsHandler),
+            (r"/api/news/images", NewsImagesHandler),
             (r"/api/news", NewsListHandler),
             (r"/api/news/since", NewsSinceHandler),
             (r"/api/news/import", NewsImportHandler),

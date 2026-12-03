@@ -447,6 +447,9 @@ def run_tests():
         st_lp, lp_html, _ = req("GET", "/login")
         assert st_lp == 200 and "Admin Login" in str(lp_html) and DEMO_USER_EMAIL in str(lp_html) and DEMO_ADMIN_EMAIL in str(lp_html)
 
+        st_imgs, imgs_res, _ = req("GET", "/api/news/images")
+        assert st_imgs == 200 and imgs_res["total"] >= 1000 and len(imgs_res["images"]) >= 1000, (st_imgs, imgs_res.get("total"))
+
         # Cookie-enabled session tests for Demo Public User, New Sign Up, and Demo Admin
         jar = http.cookiejar.CookieJar()
         cookie_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _NoRedirect())

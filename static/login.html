@@ -29,23 +29,118 @@
       margin: 0;
       min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      background:
-        radial-gradient(circle at 12% 18%, rgba(29, 91, 121, 0.14), transparent 42%),
-        radial-gradient(circle at 88% 82%, rgba(14, 116, 144, 0.12), transparent 44%),
-        var(--bg);
+      background: #0b2230;
       color: var(--text);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px 16px;
+      position: relative;
+      overflow-x: hidden;
     }
+
+    /* Full-screen living Malaysian News Photo Mosaic Wall behind login card */
+    .photo-wall {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 0;
+      background: #091c28;
+      pointer-events: none;
+      user-select: none;
+    }
+    .photo-wall-row {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      gap: 6px;
+      width: max-content;
+      will-change: transform;
+      animation: mosaicDriftLeft 95s linear infinite;
+    }
+    .photo-wall-row.reverse {
+      animation: mosaicDriftRight 105s linear infinite;
+    }
+    @keyframes mosaicDriftLeft {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
+    }
+    @keyframes mosaicDriftRight {
+      0% { transform: translate3d(-50%, 0, 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .photo-wall-row, .photo-wall-row.reverse { animation: none !important; }
+    }
+    .photo-tile {
+      height: 100%;
+      aspect-ratio: 4 / 3;
+      flex: 0 0 auto;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #122f40;
+      position: relative;
+    }
+    .photo-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.7s ease;
+      filter: saturate(0.95) contrast(1.03);
+    }
+    .photo-tile img.loaded {
+      opacity: 1;
+    }
+    .photo-wall-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(10, 29, 42, 0.36) 0%, rgba(8, 22, 33, 0.68) 100%);
+      backdrop-filter: blur(1.5px);
+    }
+    .mosaic-badge {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      z-index: 3;
+      background: rgba(9, 28, 40, 0.76);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    }
+    .mosaic-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+
     .auth-shell {
+      position: relative;
+      z-index: 2;
       width: 100%;
       max-width: 960px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 18px;
-      box-shadow: 0 22px 54px rgba(15, 36, 48, 0.12);
+      box-shadow: 0 28px 70px rgba(4, 15, 24, 0.55);
       overflow: hidden;
       display: grid;
       grid-template-columns: 1.05fr 1fr;
@@ -432,6 +527,14 @@
   </style>
 </head>
 <body>
+  <!-- Living Background Photo Mosaic from 1,000+ Collected Malaysian News Articles -->
+  <div class="photo-wall" id="newsPhotoWall" aria-hidden="true"></div>
+  <div class="photo-wall-scrim" aria-hidden="true"></div>
+  <div class="mosaic-badge" id="mosaicBadge" aria-hidden="true">
+    <span class="mosaic-dot"></span>
+    <span id="mosaicBadgeText">Loading Malaysian news photo archive…</span>
+  </div>
+
   <main class="auth-shell" role="main">
     <!-- Left Hero / Platform Overview -->
     <section class="hero-pane" aria-label="Platform overview">
@@ -827,6 +930,114 @@
       } else if (params.get("tab") === "signup") {
         setUserTab("signup");
       }
+
+      // Build living photo mosaic behind the login dashboard from ALL 1,000+ collected news images
+      async function initNewsPhotoMosaic() {
+        const wall = document.getElementById("newsPhotoWall");
+        const badgeText = document.getElementById("mosaicBadgeText");
+        if (!wall) return;
+        try {
+          const res = await fetch("/api/news/images");
+          const data = await res.json();
+          const pool = Array.isArray(data.images) ? data.images.slice() : [];
+          const total = data.total || pool.length;
+          if (!pool.length) {
+            if (badgeText) badgeText.textContent = "Malaysia News Archive";
+            return;
+          }
+
+          if (badgeText) {
+            badgeText.textContent = `${total.toLocaleString()} real Malaysian news photos in archive`;
+          }
+
+          // Fisher-Yates shuffle so every visit shows a fresh mix across all 1,000+ photos
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+
+          const ROWS = 7;
+          const TILES_PER_HALF = 14; // 14 unique tiles duplicated x2 for seamless infinite loop (~196 DOM tiles)
+          let cursor = 0;
+          const allImgs = [];
+
+          function nextUrl() {
+            const url = pool[cursor % pool.length];
+            cursor += 1;
+            return url;
+          }
+
+          function attachImageLoader(img, initialUrl) {
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.referrerPolicy = "no-referrer";
+            img.alt = "";
+            let retries = 0;
+            img.addEventListener("load", () => {
+              img.classList.add("loaded");
+            });
+            img.addEventListener("error", () => {
+              if (retries < 6) {
+                retries += 1;
+                img.classList.remove("loaded");
+                img.src = nextUrl();
+              }
+            });
+            img.src = initialUrl;
+          }
+
+          const frag = document.createDocumentFragment();
+          for (let r = 0; r < ROWS; r++) {
+            const rowEl = document.createElement("div");
+            rowEl.className = r % 2 === 1 ? "photo-wall-row reverse" : "photo-wall-row";
+            rowEl.style.animationDuration = `${86 + (r % 4) * 14}s`;
+
+            const halfUrls = [];
+            for (let t = 0; t < TILES_PER_HALF; t++) {
+              halfUrls.push(nextUrl());
+            }
+            // Duplicate half so translate3d(-50%) loops seamlessly with zero jump
+            const rowUrls = halfUrls.concat(halfUrls);
+            for (let k = 0; k < rowUrls.length; k++) {
+              const tile = document.createElement("div");
+              tile.className = "photo-tile";
+              const img = document.createElement("img");
+              attachImageLoader(img, rowUrls[k]);
+              tile.appendChild(img);
+              rowEl.appendChild(tile);
+              allImgs.push(img);
+            }
+            frag.appendChild(rowEl);
+          }
+          wall.appendChild(frag);
+
+          // Continuously crossfade random tiles through the rest of the 1,000+ image archive
+          // so every single collected news photo rotates into view smoothly without lagging the browser
+          setInterval(() => {
+            if (document.hidden || !allImgs.length) return;
+            for (let n = 0; n < 3; n++) {
+              const idx = Math.floor(Math.random() * allImgs.length);
+              const img = allImgs[idx];
+              if (!img) continue;
+              const fresh = nextUrl();
+              const pre = new Image();
+              pre.referrerPolicy = "no-referrer";
+              pre.onload = () => {
+                img.classList.remove("loaded");
+                setTimeout(() => {
+                  img.src = fresh;
+                  img.classList.add("loaded");
+                }, 320);
+              };
+              pre.src = fresh;
+            }
+          }, 2600);
+        } catch (_err) {
+          if (badgeText) badgeText.textContent = "Malaysia News History Map";
+        }
+      }
+
+      initNewsPhotoMosaic();
     })();
   </script>
 </body>
